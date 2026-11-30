@@ -182,3 +182,73 @@ public class UnitOfWork : IUnitOfWork
     public UnitOfWork(AppDbContext context) => _context = context;
     public Task<int> SaveChangesAsync(CancellationToken ct = default) => _context.SaveChangesAsync(ct);
 }
+
+// ---- FG-6: Bilgi Kartı ve Test Repositories ----
+
+public interface IFlashcardDeckRepository : IGenericRepository<FlashcardDeck>
+{
+    Task<FlashcardDeck?> GetWithCardsAsync(Guid deckId, CancellationToken ct = default);
+    Task<IReadOnlyList<FlashcardDeck>> GetByOwnerAsync(Guid ownerId, CancellationToken ct = default);
+}
+
+public class FlashcardDeckRepository : GenericRepository<FlashcardDeck>, IFlashcardDeckRepository
+{
+    public FlashcardDeckRepository(AppDbContext context) : base(context) { }
+
+    public Task<FlashcardDeck?> GetWithCardsAsync(Guid deckId, CancellationToken ct = default) =>
+        Set.Include(d => d.Cards.OrderBy(c => c.OrderIndex))
+           .FirstOrDefaultAsync(d => d.Id == deckId, ct);
+
+    public async Task<IReadOnlyList<FlashcardDeck>> GetByOwnerAsync(Guid ownerId, CancellationToken ct = default) =>
+        await Set.AsNoTracking()
+                 .Where(d => d.OwnerId == ownerId)
+                 .Include(d => d.Cards)
+                 .OrderByDescending(d => d.CreatedAt)
+                 .ToListAsync(ct);
+}
+
+public interface IQuizRepository : IGenericRepository<Quiz>
+{
+    Task<Quiz?> GetWithQuestionsAsync(Guid quizId, CancellationToken ct = default);
+    Task<IReadOnlyList<Quiz>> GetByOwnerAsync(Guid ownerId, CancellationToken ct = default);
+    Task<int> GetDailyCountAsync(Guid userId, DateTime dateUtc, CancellationToken ct = default);
+}
+
+public class QuizRepository : GenericRepository<Quiz>, IQuizRepository
+{
+    public QuizRepository(AppDbContext context) : base(context) { }
+
+    public Task<Quiz?> GetWithQuestionsAsync(Guid quizId, CancellationToken ct = default) =>
+        Set.Include(q => q.Questions.OrderBy(x => x.OrderIndex))
+           .FirstOrDefaultAsync(q => q.Id == quizId, ct);
+
+    public async Task<IReadOnlyList<Quiz>> GetByOwnerAsync(Guid ownerId, CancellationToken ct = default) =>
+        await Set.AsNoTracking()
+                 .Where(q => q.OwnerId == ownerId)
+                 .Include(q => q.Questions)
+                 .OrderByDescending(q => q.CreatedAt)
+                 .ToListAsync(ct);
+
+    public Task<int> GetDailyCountAsync(Guid userId, DateTime dateUtc, CancellationToken ct = default)
+    {
+        var startOfDay = dateUtc.Date;
+        var endOfDay = startOfDay.AddDays(1);
+        return Set.CountAsync(q => q.OwnerId == userId && q.CreatedAt >= startOfDay && q.CreatedAt < endOfDay, ct);
+    }
+}
+
+public interface IQuizAttemptRepository : IGenericRepository<QuizAttempt>
+{
+    Task<IReadOnlyList<QuizAttempt>> GetHistoryByQuizAsync(Guid quizId, Guid userId, CancellationToken ct = default);
+}
+
+public class QuizAttemptRepository : GenericRepository<QuizAttempt>, IQuizAttemptRepository
+{
+    public QuizAttemptRepository(AppDbContext context) : base(context) { }
+
+    public async Task<IReadOnlyList<QuizAttempt>> GetHistoryByQuizAsync(Guid quizId, Guid userId, CancellationToken ct = default) =>
+        await Set.AsNoTracking()
+                 .Where(a => a.QuizId == quizId && a.UserId == userId)
+                 .OrderByDescending(a => a.CompletedAt)
+                 .ToListAsync(ct);
+}

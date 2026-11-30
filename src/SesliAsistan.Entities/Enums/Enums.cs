@@ -20,3 +20,6 @@ public enum SharedContentType { Summary = 1, FlashcardDeck = 2, Quiz = 3 }
 public enum ReportStatus { Open = 0, Reviewed = 1, ContentRemoved = 2, Dismissed = 3 }
 
 public enum GroupRole { Member = 0, Owner = 1 }
+
+/// <summary>FG-6: GenAI test üretim durumu.</summary>
+public enum QuizStatus { Pending = 0, Ready = 1, Failed = 2 }

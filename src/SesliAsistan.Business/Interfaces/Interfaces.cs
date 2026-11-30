@@ -115,3 +115,23 @@ public interface ISummaryService
     Task<SummaryDto> CreateSummaryAsync(Guid userId, Guid documentId, Guid sectionId, SummaryLength length, CancellationToken ct = default);
     Task<SummaryDto> GetSummaryAsync(Guid userId, Guid summaryId, CancellationToken ct = default);
 }
+
+// ---- FG-6: Bilgi Kartı ve Test Servisleri ----
+
+public interface IFlashcardService
+{
+    Task<FlashcardDeckDto> CreateFromSectionAsync(Guid userId, Guid documentId, Guid sectionId, CreateFlashcardsRequest? request, CancellationToken ct = default);
+    Task<IReadOnlyList<FlashcardDeckListItemDto>> GetUserDecksAsync(Guid userId, CancellationToken ct = default);
+    Task<FlashcardDeckDto> GetDeckAsync(Guid userId, Guid deckId, CancellationToken ct = default);
+    Task<FlashcardDto> UpdateCardAsync(Guid userId, Guid cardId, UpdateFlashcardRequest request, CancellationToken ct = default);
+    Task DeleteDeckAsync(Guid userId, Guid deckId, CancellationToken ct = default);
+    Task<AudioResultDto> SynthesizeCardAudioAsync(Guid userId, Guid cardId, string side, string? voice, decimal? speed, CancellationToken ct = default);
+}
+
+public interface IQuizService
+{
+    Task<QuizDetailDto> CreateQuizAsync(Guid userId, Guid documentId, CreateQuizRequest request, CancellationToken ct = default);
+    Task<QuizDetailDto> GetQuizAsync(Guid userId, Guid quizId, CancellationToken ct = default);
+    Task<QuizAttemptResultDto> SubmitAttemptAsync(Guid userId, Guid quizId, SubmitQuizAttemptRequest request, CancellationToken ct = default);
+    Task<IReadOnlyList<QuizAttemptHistoryDto>> GetAttemptsHistoryAsync(Guid userId, Guid quizId, CancellationToken ct = default);
+}
