@@ -9,6 +9,7 @@ import { VoiceCloud } from '@/components/brand/VoiceCloud';
 import { Button, Card, IconBox, IconButton, ProgressBar, Text } from '@/components/ui';
 import { DeleteSheet } from '@/features/documents/DeleteSheet';
 import { SectionActionsSheet } from '@/features/documents/SectionActionsSheet';
+import { MiniPlayer } from '@/features/player/MiniPlayer';
 import type { DocumentDetailDto, SectionNodeDto } from '@/types/api';
 import { palette, radius, spacing, useTheme } from '@/theme';
 
@@ -174,7 +175,12 @@ function TopicFlow({ doc }: { doc: DocumentDetailDto }) {
                 </Text>
               ) : null}
               {state === 'current' ? (
-                <Pressable accessibilityRole="button" onPress={() => setSelected(f)}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() =>
+                    router.push({ pathname: '/oynatici', params: { docId: doc.id, sectionId: f.node.id, docTitle: doc.title, position: String(i + 1), count: String(flat.length) } })
+                  }
+                >
                   <View style={[styles.current, { borderColor: palette.nar, backgroundColor: colors.surface }]}>
                     <Text variant="overline" tone="accent">
                       ŞİMDİ DİNLENİYOR
@@ -218,9 +224,22 @@ function TopicFlow({ doc }: { doc: DocumentDetailDto }) {
         })}
       </ScrollView>
       <SectionActionsSheet
-        section={selected ? { title: selected.node.title.replace(/^[\d.]+\s*/, ''), label: `BÖLÜM ${selected.node.title.match(/^[\d.]+/)?.[0] ?? ''}`.trim() } : null}
+        docId={doc.id}
+        docTitle={doc.title}
+        section={
+          selected
+            ? {
+                id: selected.node.id,
+                title: selected.node.title.replace(/^[\d.]+\s*/, ''),
+                label: `BÖLÜM ${selected.node.title.match(/^[\d.]+/)?.[0] ?? ''}`.trim(),
+                position: flat.indexOf(selected) + 1,
+                count: flat.length,
+              }
+            : null
+        }
         onClose={() => setSelected(null)}
       />
+      <MiniPlayer docId={doc.id} docTitle={doc.title} />
     </>
   );
 }
@@ -234,7 +253,7 @@ const styles = StyleSheet.create({
   step: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   stepDot: { width: 26, height: 26, borderRadius: 13, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   activeDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: palette.nar },
-  flow: { paddingHorizontal: spacing.xl, paddingBottom: spacing.xxl, gap: spacing.md },
+  flow: { paddingHorizontal: spacing.xl, paddingBottom: 120, gap: spacing.md },
   flowHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: spacing.sm },
   item: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48 },
   check: { width: 28, height: 28, borderRadius: 14, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },

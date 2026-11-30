@@ -65,6 +65,8 @@ export default function RootLayout() {
                 <Stack.Screen name="(tabs)" />
                 <Stack.Screen name="bildirim-izni" options={{ animation: 'fade' }} />
                 <Stack.Screen name="belge/[id]" />
+                <Stack.Screen name="oynatici" options={{ animation: 'slide_from_bottom' }} />
+                <Stack.Screen name="ozet" />
               </Stack.Protected>
               <Stack.Protected guard={!signedIn}>
                 <Stack.Screen name="(auth)" />
