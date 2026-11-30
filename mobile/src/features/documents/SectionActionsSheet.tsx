@@ -1,7 +1,10 @@
 import { IconChevronRight, IconDownload, IconHeadphones, IconSparkles, IconStack2, IconTarget } from '@tabler/icons-react-native';
-import type { ComponentType } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useState, type ComponentType } from 'react';
 import { router } from 'expo-router';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
+
+import { studyApi } from '@/api/study';
 
 import { Card, IconBox, Sheet, Text } from '@/components/ui';
 import { palette, radius, spacing, useTheme } from '@/theme';
@@ -13,9 +16,44 @@ export type SectionRef = { id: string; title: string; label: string; position: n
 
 export function SectionActionsSheet({ section, docId, docTitle, onClose }: { section: SectionRef | null; docId: string; docTitle: string; onClose: () => void }) {
   const { colors } = useTheme();
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState<string | null>(null);
+  const fullTitle = section ? `${section.label.replace('BÖLÜM ', '')} ${section.title}`.trim() : '';
+  const subject = docTitle.split(' – ')[0];
+
+  const createDeck = async () => {
+    if (!section) return;
+    setBusy('deck');
+    try {
+      const d = await studyApi.createDeck(docId, section.id, fullTitle);
+      qc.invalidateQueries({ queryKey: ['decks'] });
+      onClose();
+      router.push({ pathname: '/deste/[id]', params: { id: d.id } });
+    } catch (e) {
+      Alert.alert('Kartlar oluşturulamadı', e instanceof Error ? e.message : '');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const createQuiz = async () => {
+    if (!section) return;
+    setBusy('quiz');
+    try {
+      const q = await studyApi.createQuiz(docId, fullTitle, subject);
+      qc.invalidateQueries({ queryKey: ['quizzes'] });
+      onClose();
+      router.push({ pathname: '/test/[id]', params: { id: q.id } });
+    } catch (e) {
+      Alert.alert('Test oluşturulamadı', e instanceof Error ? e.message : '');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const soon = (what: string, part: string) => () => Alert.alert(what, `Bu özellik ${part} ile gelecek.`);
 
-  const rows: { icon: Icon; title: string; sub: string; onPress: () => void; badge?: string; accent?: boolean }[] = [
+  const rows: { icon: Icon; title: string; sub: string; onPress: () => void; badge?: string; accent?: boolean; key?: string }[] = [
     {
       icon: IconHeadphones,
       title: 'Bu bölümü dinle',
@@ -37,8 +75,8 @@ export function SectionActionsSheet({ section, docId, docTitle, onClose }: { sec
         router.push({ pathname: '/ozet', params: { docId, sectionId: section.id } });
       },
     },
-    { icon: IconStack2, title: 'Bilgi kartı oluştur', sub: 'Kilit kavramlardan 5–20 kart', onPress: soon('Bilgi kartları', 'Bölüm 4') },
-    { icon: IconTarget, title: 'Test oluştur', sub: 'Çoktan seçmeli sorular', onPress: soon('Testler', 'Bölüm 4') },
+    { icon: IconStack2, title: 'Bilgi kartı oluştur', sub: 'Kilit kavramlardan 5–20 kart', onPress: createDeck, key: 'deck' },
+    { icon: IconTarget, title: 'Test oluştur', sub: 'Çoktan seçmeli sorular', onPress: createQuiz, key: 'quiz' },
     { icon: IconDownload, title: 'Sesi indir', sub: 'İnternetsiz dinlemek için', onPress: soon('Çevrimdışı dinleme', '8. hafta'), badge: '8. hafta' },
   ];
 
@@ -52,7 +90,7 @@ export function SectionActionsSheet({ section, docId, docTitle, onClose }: { sec
       </View>
       <Card padded={false} style={styles.list}>
         {rows.map((r) => (
-          <Pressable key={r.title} accessibilityRole="button" onPress={r.onPress} style={styles.row}>
+          <Pressable key={r.title} accessibilityRole="button" onPress={r.onPress} disabled={!!busy} style={styles.row}>
             <IconBox size={44}>
               <r.icon size={20} strokeWidth={1.75} color={r.accent ? palette.nar : colors.text} />
             </IconBox>
@@ -62,7 +100,9 @@ export function SectionActionsSheet({ section, docId, docTitle, onClose }: { sec
                 {r.sub}
               </Text>
             </View>
-            {r.badge ? (
+            {busy && r.key === busy ? (
+              <ActivityIndicator color={palette.nar} />
+            ) : r.badge ? (
               <View style={[styles.badge, { backgroundColor: colors.primary }]}>
                 <Text variant="caption" style={{ color: colors.onPrimary }}>
                   {r.badge}
