@@ -64,6 +64,7 @@ export default function RootLayout() {
               <Stack.Protected guard={signedIn}>
                 <Stack.Screen name="(tabs)" />
                 <Stack.Screen name="bildirim-izni" options={{ animation: 'fade' }} />
+                <Stack.Screen name="belge/[id]" />
               </Stack.Protected>
               <Stack.Protected guard={!signedIn}>
                 <Stack.Screen name="(auth)" />
