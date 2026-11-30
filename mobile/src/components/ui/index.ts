@@ -15,3 +15,5 @@ export { BackButton } from './BackButton';
 export { Notice } from './Notice';
 export { PasswordInput } from './PasswordInput';
 export { StepFooter } from './StepFooter';
+export { Sheet } from './Sheet';
+export { Segmented } from './Segmented';
