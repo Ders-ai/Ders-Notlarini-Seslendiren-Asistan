@@ -21,6 +21,9 @@ public static class DataAccessServiceRegistration
         services.AddScoped<IAudioAssetRepository, AudioAssetRepository>();
         services.AddScoped<IListeningProgressRepository, ListeningProgressRepository>();
         services.AddScoped<ISummaryRepository, SummaryRepository>();
+        services.AddScoped<IFlashcardDeckRepository, FlashcardDeckRepository>();
+        services.AddScoped<IQuizRepository, QuizRepository>();
+        services.AddScoped<IQuizAttemptRepository, QuizAttemptRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         return services;
     }

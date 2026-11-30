@@ -27,6 +27,9 @@ dotnet test                                # birim testleri
 Redis kullanmak için `appsettings.json` → `ConnectionStrings:Redis` alanına `localhost:6379` yazın;
 boş bırakılırsa bellek içi önbellek kullanılır.
 
+Test soruları Groq API ile üretilir. `Groq:ApiKey` boş bırakılırsa metinden kural tabanlı
+sahte (mock) sorular üretilir; geliştirmede anahtar `dotnet user-secrets set "Groq:ApiKey" "..."` ile verilir.
+
 Üretim ortamında `Jwt:Secret` değeri **asla** dosyaya yazılmamalı; ortam değişkeni
 (`Jwt__Secret`) veya `dotnet user-secrets` ile verilmelidir.
 
@@ -46,4 +49,13 @@ boş bırakılırsa bellek içi önbellek kullanılır.
 | GET | `/api/v1/documents/{id}/sections/{sectionId}` | Bölüm metni | FG-5 |
 | POST | `/api/v1/documents/{id}/reprocess` | Hatalı belgeyi yeniden işle | FG-2 |
 | DELETE | `/api/v1/documents/{id}` | Belge silme | FG-2 |
+| POST | `/api/v1/documents/{id}/sections/{sid}/flashcards` | Bölümden bilgi kartı destesi üret | FG-6 |
+| GET | `/api/v1/flashcard-decks` | Kullanıcının desteleri | FG-6 |
+| GET/DELETE | `/api/v1/flashcard-decks/{deckId}` | Deste ayrıntısı / silme | FG-6 |
+| PUT | `/api/v1/flashcards/{cardId}` | Kartın ön/arka yüzünü düzenle | FG-6 |
+| GET | `/api/v1/flashcards/{cardId}/audio` | Kartın sesli hâli (`side=front\|back`) | FG-3, FG-6 |
+| POST | `/api/v1/documents/{id}/quizzes` | GenAI ile test üret (günde en fazla 10) | FG-6 |
+| GET | `/api/v1/quizzes/{quizId}` | Test ve soruları (doğru cevaplar gizli) | FG-6 |
+| POST | `/api/v1/quizzes/{quizId}/attempts` | Cevapları gönder, puanı al | FG-6 |
+| GET | `/api/v1/quizzes/{quizId}/attempts` | Deneme geçmişi | FG-6 |
 | GET | `/health` | Sağlık kontrolü | — |
