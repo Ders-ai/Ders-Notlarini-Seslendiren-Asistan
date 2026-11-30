@@ -38,7 +38,13 @@
           }
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "color": "#C03D2B"
+        }
+      ]
     ],
     "scheme": "dersai",
     "experiments": {

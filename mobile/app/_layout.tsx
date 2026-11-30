@@ -10,12 +10,20 @@ import { useEffect, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { SplashView } from '@/components/brand/SplashView';
+import { useAuthStore } from '@/store/auth';
 import { useTheme } from '@/theme';
 
 SplashScreen.preventAutoHideAsync();
 
+/** Açılış ekranının en az ne kadar görüneceği (marka için kısa bir an). */
+const MIN_SPLASH_MS = 900;
+
 export default function RootLayout() {
   const { dark, colors } = useTheme();
+  const status = useAuthStore((s) => s.status);
+  const restore = useAuthStore((s) => s.restore);
+  const [minDone, setMinDone] = useState(false);
   const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000 } } }));
   const [fontsLoaded, fontError] = useFonts({
     Fraunces_600SemiBold,
@@ -24,6 +32,12 @@ export default function RootLayout() {
     Manrope_600SemiBold,
     Manrope_700Bold,
   });
+
+  useEffect(() => {
+    restore();
+    const t = setTimeout(() => setMinDone(true), MIN_SPLASH_MS);
+    return () => clearTimeout(t);
+  }, [restore]);
 
   useEffect(() => {
     SystemUI.setBackgroundColorAsync(colors.background);
@@ -35,12 +49,34 @@ export default function RootLayout() {
 
   if (!fontsLoaded && !fontError) return null;
 
+  const ready = status !== 'loading' && minDone;
+  const signedIn = status === 'signedIn';
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <QueryClientProvider client={queryClient}>
           <StatusBar style={dark ? 'light' : 'dark'} />
-          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />
+          {!ready ? (
+            <SplashView />
+          ) : (
+            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background }, animation: 'slide_from_right' }}>
+              <Stack.Protected guard={signedIn}>
+                <Stack.Screen name="(tabs)" />
+                <Stack.Screen name="bildirim-izni" options={{ animation: 'fade' }} />
+                <Stack.Screen name="belge/[id]" />
+                <Stack.Screen name="oynatici" options={{ animation: 'slide_from_bottom' }} />
+                <Stack.Screen name="ozet" />
+                <Stack.Screen name="deste/[id]" />
+                <Stack.Screen name="kart-duzenle" options={{ animation: 'slide_from_bottom' }} />
+                <Stack.Screen name="test/[id]" />
+                <Stack.Screen name="test/gecmis" />
+              </Stack.Protected>
+              <Stack.Protected guard={!signedIn}>
+                <Stack.Screen name="(auth)" />
+              </Stack.Protected>
+            </Stack>
+          )}
         </QueryClientProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
