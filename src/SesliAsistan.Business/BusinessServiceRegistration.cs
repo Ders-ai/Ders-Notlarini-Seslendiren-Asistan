@@ -15,6 +15,7 @@ public static class BusinessServiceRegistration
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
         services.Configure<FileStorageOptions>(configuration.GetSection(FileStorageOptions.SectionName));
         services.Configure<TtsOptions>(configuration.GetSection(TtsOptions.SectionName));
+        services.Configure<GroqOptions>(configuration.GetSection(GroqOptions.SectionName));
 
         services.AddValidatorsFromAssembly(typeof(BusinessServiceRegistration).Assembly);
 
@@ -25,8 +26,20 @@ public static class BusinessServiceRegistration
         services.AddSingleton<IDocumentProcessingQueue, DocumentProcessingQueue>();
         services.AddSingleton<IEmailSender, LoggerEmailSender>();
         services.AddSingleton<ITextRankSummarizer, SesliAsistan.Business.Speech.TextRankSummarizer>();
+        services.AddSingleton<SesliAsistan.Business.Speech.IKeyTermExtractor, SesliAsistan.Business.Speech.KeyTermExtractor>();
+        services.AddSingleton<SesliAsistan.Business.Speech.IDefinitionMatcher, SesliAsistan.Business.Speech.DefinitionMatcher>();
+        services.AddSingleton<SesliAsistan.Business.Speech.IQuizValidator, SesliAsistan.Business.Speech.QuizValidator>();
 
         services.AddHttpClient<ITtsProvider, SesliAsistan.Business.Speech.AzureSpeechTtsProvider>();
+        services.AddHttpClient<SesliAsistan.Business.Speech.IQuizGenerator, SesliAsistan.Business.Speech.GroqQuizGenerator>((sp, client) =>
+        {
+            // Groq anahtarı tanımlıysa Authorization başlığı eklenir; tanımlı değilse üretici sahte (mock) moda düşer.
+            var groq = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<GroqOptions>>().Value;
+            if (!string.IsNullOrWhiteSpace(groq.ApiKey))
+                client.DefaultRequestHeaders.Authorization =
+                    new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", groq.ApiKey);
+            client.Timeout = TimeSpan.FromSeconds(60);
+        });
 
         services.AddSingleton<ITextExtractor, PdfTextExtractor>();
         services.AddSingleton<ITextExtractor, DocxTextExtractor>();
@@ -38,6 +51,8 @@ public static class BusinessServiceRegistration
         services.AddScoped<ITtsService, TtsService>();
         services.AddScoped<IListeningProgressService, ListeningProgressService>();
         services.AddScoped<ISummaryService, SummaryService>();
+        services.AddScoped<IFlashcardService, FlashcardService>();
+        services.AddScoped<IQuizService, QuizService>();
         return services;
     }
 }
