@@ -7,6 +7,8 @@ import { useDocuments } from '@/api/documents';
 import { Card, Chip, IconButton, Input, Segmented, TAB_BAR_SPACE, Text } from '@/components/ui';
 import { DeleteSheet } from '@/features/documents/DeleteSheet';
 import { DocumentCard } from '@/features/documents/DocumentCard';
+import { DecksTab } from '@/features/study/DecksTab';
+import { QuizzesTab } from '@/features/study/QuizzesTab';
 import { UploadSheet } from '@/features/documents/UploadSheet';
 import { useDebounced } from '@/lib/useDebounced';
 import { palette, spacing, useTheme } from '@/theme';
@@ -88,13 +90,10 @@ export default function LibraryScreen() {
               <DocumentCard key={d.id} doc={d} progress={d.id === 'vy5' ? 0.62 : d.status === 'Ready' ? 0 : undefined} onMore={() => setToDelete({ id: d.id, title: d.title })} />
             ))}
           </>
+        ) : tab === 'desteler' ? (
+          <DecksTab />
         ) : (
-          <Card>
-            <Text variant="label">{tab === 'desteler' ? 'Desteler' : 'Testler'} sırada</Text>
-            <Text variant="caption" tone="secondary">
-              Figma: Bölüm 4 · {tab === 'desteler' ? '4.1' : '4.9'}
-            </Text>
-          </Card>
+          <QuizzesTab />
         )}
       </ScrollView>
 
