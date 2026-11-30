@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { useUnreadCount } from '@/api/social';
 import { useDocuments } from '@/api/documents';
 import { VoiceCloud } from '@/components/brand/VoiceCloud';
 import { Button, Card, IconBox, ProgressBar, Screen, Text } from '@/components/ui';
@@ -18,6 +19,7 @@ export default function TodayScreen() {
   const { colors } = useTheme();
   const user = useAuthStore((s) => s.user);
   const docs = useDocuments();
+  const unread = useUnreadCount();
   const [upload, setUpload] = useState(false);
   const firstName = user?.fullName.split(' ')[0] ?? '';
   const list = docs.data ?? [];
@@ -38,11 +40,11 @@ export default function TodayScreen() {
           </Text>
           <Text variant="h3">{today()}</Text>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Bildirimler, 3 okunmamış" style={[styles.circle, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Bildirimler${unread ? `, ${unread} okunmamış` : ''}`} onPress={() => router.push('/bildirimler')} style={[styles.circle, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <IconBell size={22} strokeWidth={1.75} color={colors.text} />
-          {!empty ? (
+          {unread ? (
             <View style={styles.badge}>
-              <Text style={styles.badgeText}>3</Text>
+              <Text style={styles.badgeText}>{unread}</Text>
             </View>
           ) : null}
         </Pressable>

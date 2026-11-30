@@ -1,4 +1,4 @@
-import { IconAlertCircle, IconCheck, IconPencil, IconRefresh, IconVolume, IconX } from '@tabler/icons-react-native';
+import { IconShare, IconAlertCircle, IconCheck, IconPencil, IconRefresh, IconVolume, IconX } from '@tabler/icons-react-native';
 import * as Speech from 'expo-speech';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { studyApi, useDeck, type FlashcardDto } from '@/api/study';
 import { Button, IconButton, ProgressBar, Text } from '@/components/ui';
+import { ShareSheet, type ShareTarget } from '@/features/social/ShareSheet';
 import { usePlayerStore } from '@/store/player';
 import { fonts, palette, radius, spacing, useTheme } from '@/theme';
 
@@ -20,6 +21,7 @@ export default function DeckScreen() {
   const [queue, setQueue] = useState<FlashcardDto[]>([]);
   const [pos, setPos] = useState(0);
   const [done, setDone] = useState(false);
+  const [share, setShare] = useState<ShareTarget | null>(null);
   const flip = useSharedValue(0);
   const [back, setBack] = useState(false);
 
@@ -148,6 +150,9 @@ export default function DeckScreen() {
             Kart {Math.min(pos + 1, queue.length)} / {queue.length}
           </Text>
         </View>
+        <IconButton label="Desteyi paylaş" onPress={() => setShare({ type: 2, id, title: deck.data!.title, meta: `Bilgi kartı destesi · ${deck.data!.cards.length} kart` })}>
+          <IconShare size={20} strokeWidth={1.75} color={colors.text} />
+        </IconButton>
         <IconButton label="Kartı düzenle" onPress={() => router.push({ pathname: '/kart-duzenle', params: { deckId: id, cardId: card.id } })}>
           <IconPencil size={20} strokeWidth={1.75} color={colors.text} />
         </IconButton>
@@ -166,6 +171,7 @@ export default function DeckScreen() {
         <Button title="Tekrar et" variant="secondary" icon={<IconRefresh size={18} color={colors.text} />} onPress={() => next(true)} style={{ flex: 1 }} />
         <Button title="Biliyorum" icon={<IconCheck size={18} color={colors.onPrimary} />} onPress={() => next(false)} style={{ flex: 1 }} />
       </View>
+      <ShareSheet target={share} onClose={() => setShare(null)} />
     </SafeAreaView>
   );
 }

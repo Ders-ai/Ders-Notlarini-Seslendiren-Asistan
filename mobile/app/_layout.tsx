@@ -71,6 +71,11 @@ export default function RootLayout() {
                 <Stack.Screen name="kart-duzenle" options={{ animation: 'slide_from_bottom' }} />
                 <Stack.Screen name="test/[id]" />
                 <Stack.Screen name="test/gecmis" />
+                <Stack.Screen name="bildirimler" />
+                <Stack.Screen name="kullanici-ara" />
+                <Stack.Screen name="grup/[id]" />
+                <Stack.Screen name="grup-katil" />
+                <Stack.Screen name="sikayet" options={{ animation: 'slide_from_bottom' }} />
               </Stack.Protected>
               <Stack.Protected guard={!signedIn}>
                 <Stack.Screen name="(auth)" />
