@@ -5,13 +5,13 @@ import { fonts, spacing, useTheme } from '@/theme';
 import { Text } from './Text';
 
 /** 6 haneli doğrulama kodu kutuları (1.7). Tek gizli TextInput, SMS/e-posta otomatik doldurmayı destekler. */
-export function CodeInput({ value, onChange, length = 6, error }: { value: string; onChange: (v: string) => void; length?: number; error?: boolean }) {
+export function CodeInput({ value, onChange, length = 6, error, alphanumeric }: { value: string; onChange: (v: string) => void; length?: number; error?: boolean; alphanumeric?: boolean }) {
   const { colors } = useTheme();
   const ref = useRef<ComponentRef<typeof TextInput>>(null);
   const digits = value.split('');
 
   return (
-    <Pressable onPress={() => ref.current?.focus()} accessibilityLabel="Doğrulama kodu" style={styles.row}>
+    <Pressable onPress={() => ref.current?.focus()} accessibilityLabel={alphanumeric ? 'Davet kodu' : 'Doğrulama kodu'} style={styles.row}>
       {Array.from({ length }, (_, i) => {
         const active = i === Math.min(value.length, length - 1);
         return (
@@ -29,10 +29,12 @@ export function CodeInput({ value, onChange, length = 6, error }: { value: strin
       <TextInput
         ref={ref}
         value={value}
-        onChangeText={(t) => onChange(t.replace(/[^0-9]/g, '').slice(0, length))}
-        keyboardType="number-pad"
-        textContentType="oneTimeCode"
-        autoComplete="one-time-code"
+        onChangeText={(t) => onChange((alphanumeric ? t.toUpperCase().replace(/[^A-Z0-9]/g, '') : t.replace(/[^0-9]/g, '')).slice(0, length))}
+        keyboardType={alphanumeric ? 'default' : 'number-pad'}
+        autoCapitalize="characters"
+        autoCorrect={false}
+        textContentType={alphanumeric ? 'none' : 'oneTimeCode'}
+        autoComplete={alphanumeric ? 'off' : 'one-time-code'}
         maxLength={length}
         autoFocus
         style={styles.hidden}
