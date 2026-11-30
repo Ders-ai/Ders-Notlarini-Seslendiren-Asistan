@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DersAsistani.Core\DersAsistani.Core.csproj" />
+    <ProjectReference Include="..\DersAsistani.Entities\DersAsistani.Entities.csproj" />
+  </ItemGroup>
+</Project>
