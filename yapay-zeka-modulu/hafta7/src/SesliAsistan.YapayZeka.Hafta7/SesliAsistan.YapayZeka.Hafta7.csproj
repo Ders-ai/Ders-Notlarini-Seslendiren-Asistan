@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>SesliAsistan.YapayZeka.Hafta7</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\hafta6\src\SesliAsistan.YapayZeka\SesliAsistan.YapayZeka.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="SesliAsistan.YapayZeka.Hafta7.Tests" />
+  </ItemGroup>
+</Project>

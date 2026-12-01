@@ -37,7 +37,7 @@ public class YedekliTtsProvider : ITtsProvider
               logger, TimeProvider.System)
     { }
 
-    internal YedekliTtsProvider(ITtsProvider birincil, ITtsProvider yedek, Func<bool> birincilYapilandirildi,
+    public YedekliTtsProvider(ITtsProvider birincil, ITtsProvider yedek, Func<bool> birincilYapilandirildi,
         Func<bool> yedekKullanilabilir, TimeSpan bekleme, ILogger logger, TimeProvider zaman)
     {
         _birincil = birincil;

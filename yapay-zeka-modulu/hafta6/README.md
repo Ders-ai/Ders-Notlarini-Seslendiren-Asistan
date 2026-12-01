@@ -99,9 +99,10 @@ dotnet run --project src/SesliAsistan.Degerlendirme -- yardim
 | Komut | Ne yapar |
 |---|---|
 | `rouge --veri referanslar.json [--kok evet/hayir]` | Uygulamanın TextRank özetini (kısa, orta, detaylı) ekibin elle yazdığı referans özetlerle karşılaştırır. ROUGE-1 ve ROUGE-L F1 değerlerini verir. Türkçe ekler yüzünden varsayılan olarak kelimeler F5 köküyle eşleştirilir ("hücrenin" = "hücre"). |
-| `kart-tablo --bolumler belge.pdf/.docx/.json` | Bilgi kartlarını uygulamanın kendi kodu ile üretir ve `kartlar.csv` dosyasına yazar. Tanımın kaynağını da gösterir: `kalip` (gerçek tanım kalıbı), `terim_gecen_cumle` (kalıp yok, terimin geçtiği en uzun cümle) ya da `sabit_yedek`. |
+| `kart-tablo --bolumler belge.pdf/.docx/.json` | Bilgi kartlarını uygulamanın kendi kodu ile üretir ve `kartlar.csv` dosyasına yazar. Tanımın kaynağını da gösterir: `kalip` (gerçek tanım kalıbı), `terim_gecen_cumle` (kalıp yok, terimin geçtiği en uzun cümle) ya da `sabit_yedek`. Hafta 7'den beri `duzenleme_onerilir` sütunu da var. |
 | `test-tablo --bolumler ... [--adet 5] [--saglayici zincir/groq/ollama/mock]` | Test sorularını üretir ve `testler.csv` dosyasına yazar. Otomatik doğrulama sonucunu ve soruyu hangi sağlayıcının ürettiğini de gösterir. Groq anahtarı `GROQ_API_KEY` ortam değişkeninden okunur. |
 | `puanla --kartlar ... --testler ... --rouge ... [--cikti ozet.md]` | Etiketlenmiş tablolardan yüzdeleri hesaplar ve rapora konacak Markdown tabloyu yazar. |
+| `icerik-kaybi`, `kalip-adaylari` | Hafta 7 ile eklendi, bkz. [`../hafta7/README.md`](../hafta7/README.md). |
 
 ### Ölçüm adımları
 

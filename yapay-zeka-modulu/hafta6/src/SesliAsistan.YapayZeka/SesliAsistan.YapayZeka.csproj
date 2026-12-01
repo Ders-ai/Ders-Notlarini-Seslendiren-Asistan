@@ -10,5 +10,6 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="SesliAsistan.YapayZeka.Tests" />
+    <InternalsVisibleTo Include="SesliAsistan.YapayZeka.Hafta7.Tests" />
   </ItemGroup>
 </Project>

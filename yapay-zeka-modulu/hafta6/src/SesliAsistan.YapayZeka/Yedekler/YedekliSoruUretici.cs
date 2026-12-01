@@ -36,7 +36,7 @@ public class YedekliSoruUretici : IQuizGenerator
             new MockQuizGenerator(), davranis.Value.EksikSoruYenidenDeneme, logger)
     { }
 
-    internal YedekliSoruUretici(IReadOnlyList<IHaricTutabilenSoruUretici> zincir, IQuizGenerator sonCare,
+    public YedekliSoruUretici(IReadOnlyList<IHaricTutabilenSoruUretici> zincir, IQuizGenerator sonCare,
         int yenidenDeneme, ILogger logger)
     {
         _zincir = zincir;
@@ -93,7 +93,7 @@ public class YedekliSoruUretici : IQuizGenerator
         return await _sonCare.GenerateAsync(sectionText, count, ct);
     }
 
-    internal sealed class Sarmal : IHaricTutabilenSoruUretici
+    public sealed class Sarmal : IHaricTutabilenSoruUretici
     {
         private readonly Func<string, int, IReadOnlyCollection<string>?, CancellationToken, Task<IReadOnlyList<QuizQuestionGeneratedDto>>> _f;
         public Sarmal(string ad, Func<string, int, IReadOnlyCollection<string>?, CancellationToken, Task<IReadOnlyList<QuizQuestionGeneratedDto>>> f)
