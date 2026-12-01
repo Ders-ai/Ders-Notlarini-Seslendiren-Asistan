@@ -84,28 +84,28 @@ export default function GroupScreen() {
           </Text>
         </View>
 
-        <Card style={{ gap: spacing.md, backgroundColor: palette.ana, borderColor: palette.ana }}>
-          <Text variant="overline" style={{ color: palette.vurgu }}>
+        <Card style={{ gap: spacing.md, backgroundColor: colors.inverse, borderColor: colors.inverse }}>
+          <Text variant="overline" style={{ color: colors.onInverseSecondary }}>
             DAVET KODU
           </Text>
-          <Text selectable accessibilityLabel={`Davet kodu ${d.inviteCode.split('').join(' ')}`} style={styles.code}>
+          <Text selectable accessibilityLabel={`Davet kodu ${d.inviteCode.split('').join(' ')}`} style={[styles.code, { color: colors.onInverse }]}>
             {d.inviteCode}
           </Text>
           <View style={styles.codeActions}>
             <Pressable
               accessibilityRole="button"
               onPress={() => Share.share({ message: `DersAI'de "${d.name}" grubuna katıl! Davet kodu: ${d.inviteCode}` })}
-              style={[styles.codeBtn, { backgroundColor: palette.zemin }]}
+              style={[styles.codeBtn, { backgroundColor: colors.onInverse }]}
             >
-              <IconShare size={16} color={palette.ana} />
-              <Text variant="label" style={{ color: palette.ana }}>
+              <IconShare size={16} color={colors.inverse} />
+              <Text variant="label" style={{ color: colors.inverse }}>
                 Paylaş
               </Text>
             </Pressable>
             {d.isOwner ? (
-              <Pressable accessibilityRole="button" disabled={busy} onPress={regenerate} style={[styles.codeBtn, { borderWidth: 1, borderColor: palette.metin2 }]}>
-                {busy ? <ActivityIndicator color={palette.beyaz} /> : <IconRefresh size={16} color={palette.beyaz} />}
-                <Text variant="label" style={{ color: palette.beyaz }}>
+              <Pressable accessibilityRole="button" disabled={busy} onPress={regenerate} style={[styles.codeBtn, { borderWidth: 1, borderColor: colors.onInverseSecondary }]}>
+                {busy ? <ActivityIndicator color={colors.onInverse} /> : <IconRefresh size={16} color={colors.onInverse} />}
+                <Text variant="label" style={{ color: colors.onInverse }}>
                   Kodu yenile
                 </Text>
               </Pressable>
@@ -170,7 +170,7 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   header: { paddingHorizontal: spacing.xl, paddingVertical: spacing.sm },
   body: { paddingHorizontal: spacing.xl, paddingBottom: spacing.xxl + spacing.md, gap: spacing.xl },
-  code: { fontFamily: fonts.serif, fontSize: 34, lineHeight: 40, letterSpacing: 4, color: palette.beyaz },
+  code: { fontFamily: fonts.serif, fontSize: 34, lineHeight: 40, letterSpacing: 4 },
   codeActions: { flexDirection: 'row', gap: spacing.sm },
   codeBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: spacing.lg, borderRadius: radius.chip },
   members: { flexDirection: 'row', alignItems: 'center' },

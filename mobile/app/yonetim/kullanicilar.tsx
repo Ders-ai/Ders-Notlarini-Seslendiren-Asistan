@@ -27,7 +27,7 @@ export default function AdminUsers() {
   const suspended = all.length - active;
 
   const Status = ({ u }: { u: AdminUser }) => {
-    const [bg, fg, label] = u.suspended ? [palette.vurgu, palette.nar, 'Askıda'] : u.role === 'Admin' ? [palette.ana, palette.beyaz, 'Yönetici'] : [colors.border, colors.text, 'Aktif'];
+    const [bg, fg, label] = u.suspended ? [colors.dangerSoft, palette.nar, 'Askıda'] : u.role === 'Admin' ? [colors.primary, colors.onPrimary, 'Yönetici'] : [colors.border, colors.text, 'Aktif'];
     return (
       <View style={[styles.status, { backgroundColor: bg }]}>
         <Text variant="caption" style={{ color: fg, fontSize: 11 }}>

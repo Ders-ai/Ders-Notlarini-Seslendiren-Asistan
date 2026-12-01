@@ -18,17 +18,17 @@ export function DecksTab() {
   return (
     <View style={{ gap: spacing.md }}>
       {first ? (
-        <View style={[styles.review, { backgroundColor: palette.ana }]}>
+        <View style={[styles.review, { backgroundColor: colors.inverse }]}>
           <View style={styles.row}>
-            <IconClock size={14} color={palette.vurgu} />
-            <Text variant="overline" style={{ color: palette.vurgu }}>
+            <IconClock size={14} color={colors.onInverseSecondary} />
+            <Text variant="overline" style={{ color: colors.onInverseSecondary }}>
               BUGÜN TEKRAR ZAMANI
             </Text>
           </View>
-          <Text variant="h2" style={{ color: palette.zemin }}>
+          <Text variant="h2" style={{ color: colors.onInverse }}>
             {due} kart seni bekliyor
           </Text>
-          <Text variant="caption" style={{ color: palette.vurgu }}>
+          <Text variant="caption" style={{ color: colors.onInverseSecondary }}>
             {decks.data?.length} desteden · yaklaşık {Math.max(1, Math.round(due / 2))} dk
           </Text>
           <Button title="Tekrara başla" variant="danger" onPress={() => router.push({ pathname: '/deste/[id]', params: { id: first.id } })} style={{ marginTop: spacing.sm }} />

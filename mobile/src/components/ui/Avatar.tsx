@@ -9,7 +9,7 @@ export function Avatar({ name, size = 44, ring }: { name: string; size?: number;
   const { colors } = useTheme();
   const tones = [
     { bg: palette.nar, fg: palette.beyaz },
-    { bg: palette.ana, fg: palette.beyaz },
+    { bg: colors.primary, fg: colors.onPrimary },
     { bg: colors.border, fg: colors.text },
     { bg: palette.vurgu, fg: palette.ana },
   ];
