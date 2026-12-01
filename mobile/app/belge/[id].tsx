@@ -126,6 +126,7 @@ function Preparing() {
 
 function Failed({ doc }: { doc: DocumentDetailDto }) {
   const re = useReprocessDocument();
+  const { colors } = useTheme();
   return (
     <ScrollView contentContainerStyle={styles.center}>
       <IconBox size={64} tone="accent">
@@ -137,7 +138,7 @@ function Failed({ doc }: { doc: DocumentDetailDto }) {
       <Text tone="secondary" align="center">
         {doc.errorMessage ?? 'Beklenmeyen bir hata oluştu.'} Taranmış (fotoğraf) PDF'ler desteklenmez.
       </Text>
-      <Button title="Yeniden işle" icon={<IconRefresh size={18} color="#F5F1EF" />} loading={re.isPending} onPress={() => re.mutate(doc.id)} style={{ alignSelf: 'stretch' }} />
+      <Button title="Yeniden işle" icon={<IconRefresh size={18} color={colors.onPrimary} />} loading={re.isPending} onPress={() => re.mutate(doc.id)} style={{ alignSelf: 'stretch' }} />
     </ScrollView>
   );
 }

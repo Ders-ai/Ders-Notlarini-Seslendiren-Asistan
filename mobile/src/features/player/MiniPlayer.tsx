@@ -22,7 +22,7 @@ export function MiniPlayer({ docId, docTitle }: { docId: string; docTitle: strin
       accessibilityRole="button"
       accessibilityLabel="Oynatıcıyı aç"
       onPress={() => router.push({ pathname: '/oynatici', params: { docId, sectionId: p.sectionId!, docTitle } })}
-      style={[styles.bar, { backgroundColor: colors.surface, borderColor: colors.border }]}
+      style={[styles.bar, { backgroundColor: colors.surfaceSolid, borderColor: colors.border }]}
     >
       <VoiceCloud size={48} dots={80} mode={p.playing ? 'speak' : 'calm'} />
       <View style={{ flex: 1 }}>

@@ -20,7 +20,7 @@ export function IslandTabBar({ state, descriptors, emitter, navigateToTab }: Bot
 
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { bottom: Math.max(insets.bottom, spacing.lg) }]}>
-      <View style={[styles.island, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+      <View style={[styles.island, { backgroundColor: colors.surfaceSolid, borderColor: colors.border }]}>
         {state.routes.map((route, index) => {
           const focused = state.index === index;
           const { options } = descriptors[route.key];
