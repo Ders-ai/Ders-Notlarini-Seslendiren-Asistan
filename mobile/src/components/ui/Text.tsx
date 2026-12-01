@@ -1,5 +1,6 @@
 import { Text as RNText, type TextProps as RNTextProps } from 'react-native';
 
+import { useSettingsStore } from '@/store/settings';
 import { typography, useTheme, type TypographyVariant } from '@/theme';
 
 export type TextProps = RNTextProps & {
@@ -8,9 +9,13 @@ export type TextProps = RNTextProps & {
   align?: 'left' | 'center' | 'right';
 };
 
+/** Uygulamadaki tüm metinler. Ayarlardaki "Yazı boyutu" (6.2) burada uygulanır; sistem yazı boyutu da ayrıca geçerlidir. */
 export function Text({ variant = 'body', tone = 'default', align, style, ...rest }: TextProps) {
   const { colors } = useTheme();
+  const scale = useSettingsStore((s) => s.fontScale);
   const color =
     tone === 'secondary' ? colors.textSecondary : tone === 'accent' ? colors.accent : tone === 'inverse' ? colors.onPrimary : colors.text;
-  return <RNText {...rest} style={[typography[variant], { color, textAlign: align }, style]} />;
+  const base = typography[variant] as { fontSize: number; lineHeight: number };
+  const scaled = scale === 1 ? null : { fontSize: base.fontSize * scale, lineHeight: base.lineHeight * scale };
+  return <RNText maxFontSizeMultiplier={1.6} {...rest} style={[typography[variant], scaled, { color, textAlign: align }, style]} />;
 }
