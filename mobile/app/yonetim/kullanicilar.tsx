@@ -5,7 +5,7 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, V
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAdminUsers, type AdminUser } from '@/api/admin';
-import { Avatar, Chip, Input, Notice, Text } from '@/components/ui';
+import { Avatar, Chip, Input, Text } from '@/components/ui';
 import { AdminHeader } from '@/features/admin/AdminHeader';
 import { useDebounced } from '@/lib/useDebounced';
 import { palette, radius, spacing, useTheme } from '@/theme';
@@ -74,7 +74,15 @@ export default function AdminUsers() {
             {u.role !== 'Admin' ? <IconChevronRight size={18} color={colors.textSecondary} /> : null}
           </Pressable>
         ))}
-        <Notice icon={<IconSearch size={18} color={colors.textSecondary} />}>Kullanıcıya dokununca askıya alma ve geçmişi açılır.</Notice>
+        {!q.isLoading && list.length === 0 ? (
+          <Text tone="secondary" align="center">
+            Kullanıcı bulunamadı.
+          </Text>
+        ) : (
+          <Text variant="caption" tone="secondary" align="center">
+            Kullanıcıya dokununca askıya alma ve geçmişi açılır.
+          </Text>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
