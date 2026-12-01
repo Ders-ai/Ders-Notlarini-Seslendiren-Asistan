@@ -5,6 +5,7 @@ import { Alert, Pressable, StyleSheet, View } from 'react-native';
 
 import { Privacy, socialApi, useGroups, type PrivacyLevel, type SharedContentType } from '@/api/social';
 import { Button, Chip, IconBox, Sheet, Text } from '@/components/ui';
+import { useSettingsStore } from '@/store/settings';
 import { palette, radius, spacing, useTheme } from '@/theme';
 
 export type ShareTarget = { type: SharedContentType; id: string; title: string; meta: string };
@@ -22,13 +23,14 @@ export function ShareSheet({ target, onClose }: { target: ShareTarget | null; on
   const { colors } = useTheme();
   const qc = useQueryClient();
   const groups = useGroups();
+  const defaultPrivacy = useSettingsStore((s) => s.defaultPrivacy) as PrivacyLevel;
   const [privacy, setPrivacy] = useState<PrivacyLevel>(Privacy.Friends);
   const [groupId, setGroupId] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (target) (setPrivacy(Privacy.Friends), setGroupId(undefined));
-  }, [target]);
+    if (target) (setPrivacy(defaultPrivacy), setGroupId(undefined));
+  }, [target, defaultPrivacy]);
 
   const TypeIcon = target?.type === 1 ? IconFileText : target?.type === 3 ? IconTarget : IconStack2;
 

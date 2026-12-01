@@ -11,6 +11,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { SplashView } from '@/components/brand/SplashView';
+import { useSettingsStore } from '@/store/settings';
 import { useAuthStore } from '@/store/auth';
 import { useTheme } from '@/theme';
 
@@ -35,6 +36,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     restore();
+    void useSettingsStore.getState().load();
     const t = setTimeout(() => setMinDone(true), MIN_SPLASH_MS);
     return () => clearTimeout(t);
   }, [restore]);
@@ -76,6 +78,11 @@ export default function RootLayout() {
                 <Stack.Screen name="grup/[id]" />
                 <Stack.Screen name="grup-katil" />
                 <Stack.Screen name="sikayet" options={{ animation: 'slide_from_bottom' }} />
+                <Stack.Screen name="ayarlar" />
+                <Stack.Screen name="bildirim-ayarlari" />
+                <Stack.Screen name="hesabi-sil" />
+                <Stack.Screen name="profil-duzenle" options={{ animation: 'slide_from_bottom' }} />
+                <Stack.Screen name="indirilenler" />
               </Stack.Protected>
               <Stack.Protected guard={!signedIn}>
                 <Stack.Screen name="(auth)" />

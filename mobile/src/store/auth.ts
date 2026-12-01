@@ -14,6 +14,10 @@ type AuthState = {
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (fullName: string, email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
+  /** Profil güncellenince (6.5) cihazdaki kullanıcı bilgisini yeniler. */
+  setUser: (user: UserDto) => Promise<void>;
+  /** Hesap silinince (6.4) sunucuya çıkış isteği atmadan oturumu temizler. */
+  clearSession: () => Promise<void>;
 };
 
 const USER_KEY = 'dersai.user';
@@ -56,6 +60,17 @@ export const useAuthStore = create<AuthState>((set) => ({
     } catch {
       // Sunucuya ulaşılamasa da cihazdaki oturum kapatılır.
     }
+    await tokenStorage.clear();
+    await SecureStore.deleteItemAsync(USER_KEY);
+    set({ status: 'signedOut', user: null });
+  },
+
+  async setUser(user) {
+    await SecureStore.setItemAsync(USER_KEY, JSON.stringify(user));
+    set({ user });
+  },
+
+  async clearSession() {
     await tokenStorage.clear();
     await SecureStore.deleteItemAsync(USER_KEY);
     set({ status: 'signedOut', user: null });
