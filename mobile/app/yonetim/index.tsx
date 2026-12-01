@@ -19,9 +19,9 @@ export default function AdminHome() {
   const d = s.data;
 
   const Tile = ({ icon: Icon, n, label, alert }: { icon: IconT; n?: number; label: string; alert?: boolean }) => (
-    <Card style={[styles.tile, alert && { backgroundColor: palette.vurgu, borderColor: palette.vurgu }]}>
+    <Card style={[styles.tile, alert && { backgroundColor: colors.dangerSoft, borderColor: colors.dangerSoft }]}>
       <Icon size={20} strokeWidth={1.75} color={alert ? palette.nar : colors.text} />
-      <Text style={[styles.num, { color: alert ? palette.ana : colors.text }]}>{fmt(n)}</Text>
+      <Text style={[styles.num, { color: colors.text }]}>{fmt(n)}</Text>
       <Text variant="caption" style={{ color: alert ? palette.nar : colors.textSecondary }}>
         {label}
       </Text>
@@ -53,8 +53,8 @@ export default function AdminHome() {
         title="Yönetim Paneli"
         sub="Son 7 gün"
         right={
-          <View style={[styles.role, { backgroundColor: palette.ana }]}>
-            <Text variant="caption" style={{ color: palette.beyaz, fontSize: 11 }}>
+          <View style={[styles.role, { backgroundColor: colors.primary }]}>
+            <Text variant="caption" style={{ color: colors.onPrimary, fontSize: 11 }}>
               Yönetici
             </Text>
           </View>
