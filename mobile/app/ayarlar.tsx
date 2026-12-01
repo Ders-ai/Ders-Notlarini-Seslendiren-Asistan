@@ -2,7 +2,7 @@ import { IconBell, IconChevronLeft, IconDownload, IconGauge, IconTextSize, IconM
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { VOICES } from '@/api/learning';
@@ -106,7 +106,7 @@ export default function SettingsScreen() {
                   </Text>
                 </View>
               }
-              onPress={() => Alert.alert('Yönetim Paneli', 'Bölüm 7 ile gelecek.')}
+              onPress={() => router.push('/yonetim')}
             />
           ) : null}
           <Row icon={IconTrash} title="Hesabı sil" danger onPress={() => router.push('/hesabi-sil')} last />
