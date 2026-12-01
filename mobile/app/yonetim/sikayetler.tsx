@@ -43,7 +43,7 @@ export default function ReportQueue() {
           <Pressable key={g.sharedContentId} accessibilityRole="button" onPress={() => router.push({ pathname: '/yonetim/inceleme/[id]', params: { id: g.sharedContentId } })}>
             <Card style={{ gap: spacing.md }}>
               <View style={styles.top}>
-                <View style={[styles.count, { backgroundColor: g.count >= 3 ? palette.vurgu : colors.border }]}>
+                <View style={[styles.count, { backgroundColor: g.count >= 3 ? colors.dangerSoft : colors.border }]}>
                   <Text style={[styles.countText, { color: g.count >= 3 ? palette.nar : colors.text }]}>{g.count}</Text>
                 </View>
                 <View style={{ flex: 1 }}>
@@ -61,7 +61,7 @@ export default function ReportQueue() {
                   <Text variant="caption">En sık: {g.reasons[0]?.reason}</Text>
                 </View>
                 {g.autoHidden ? (
-                  <View style={[styles.tag, { backgroundColor: palette.vurgu }]}>
+                  <View style={[styles.tag, { backgroundColor: colors.dangerSoft }]}>
                     <View style={styles.dot} />
                     <Text variant="caption" tone="accent">
                       Otomatik gizlendi
@@ -69,7 +69,7 @@ export default function ReportQueue() {
                   </View>
                 ) : null}
                 {g.status === 3 ? (
-                  <View style={[styles.tag, { backgroundColor: palette.vurgu }]}>
+                  <View style={[styles.tag, { backgroundColor: colors.dangerSoft }]}>
                     <Text variant="caption" tone="accent">
                       Kaldırıldı
                     </Text>
