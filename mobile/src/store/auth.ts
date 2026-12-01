@@ -1,7 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { create } from 'zustand';
 
-import { authApi } from '@/api/auth';
+import { ApiError, authApi } from '@/api/auth';
 import { tokenStorage } from '@/api/tokenStorage';
 import type { AuthResponse, UserDto } from '@/types/api';
 
@@ -10,13 +10,22 @@ type Status = 'loading' | 'signedOut' | 'signedIn';
 type AuthState = {
   status: Status;
   user: UserDto | null;
+  /** Yönetici girişiyle açılan oturum: uygulama yalnızca Yönetim Paneli olarak çalışır (Bölüm 7). */
+  adminMode: boolean;
   restore: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
+  /** Ayrı yönetici girişi: rolü Admin olmayan hesap reddedilir ve oturum açılmaz. */
+  signInAdmin: (email: string, password: string) => Promise<void>;
   signUp: (fullName: string, email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
+  /** Profil güncellenince (6.5) cihazdaki kullanıcı bilgisini yeniler. */
+  setUser: (user: UserDto) => Promise<void>;
+  /** Hesap silinince (6.4) sunucuya çıkış isteği atmadan oturumu temizler. */
+  clearSession: () => Promise<void>;
 };
 
 const USER_KEY = 'dersai.user';
+const ADMIN_KEY = 'dersai.adminMode';
 
 async function persist(res: AuthResponse) {
   await tokenStorage.save(res.accessToken, res.refreshToken);
@@ -26,12 +35,14 @@ async function persist(res: AuthResponse) {
 export const useAuthStore = create<AuthState>((set) => ({
   status: 'loading',
   user: null,
+  adminMode: false,
 
   /** 1.1 Açılış: kayıtlı anahtar varsa oturumu geri yükler. */
   async restore() {
     try {
-      const [token, raw] = await Promise.all([tokenStorage.getAccessToken(), SecureStore.getItemAsync(USER_KEY)]);
-      set(token && raw ? { status: 'signedIn', user: JSON.parse(raw) as UserDto } : { status: 'signedOut', user: null });
+      const [token, raw, admin] = await Promise.all([tokenStorage.getAccessToken(), SecureStore.getItemAsync(USER_KEY), SecureStore.getItemAsync(ADMIN_KEY)]);
+      const user = raw ? (JSON.parse(raw) as UserDto) : null;
+      set(token && user ? { status: 'signedIn', user, adminMode: admin === '1' && user.role === 'Admin' } : { status: 'signedOut', user: null, adminMode: false });
     } catch {
       set({ status: 'signedOut', user: null });
     }
@@ -40,13 +51,29 @@ export const useAuthStore = create<AuthState>((set) => ({
   async signIn(email, password) {
     const res = await authApi.login({ email: email.trim(), password });
     await persist(res);
-    set({ status: 'signedIn', user: res.user });
+    await SecureStore.deleteItemAsync(ADMIN_KEY);
+    set({ status: 'signedIn', user: res.user, adminMode: false });
+  },
+
+  async signInAdmin(email, password) {
+    const res = await authApi.login({ email: email.trim(), password });
+    if (res.user.role !== 'Admin') {
+      try {
+        await authApi.logout(res.refreshToken);
+      } catch {
+        // Oturum zaten cihaza kaydedilmedi.
+      }
+      throw new ApiError('Bu hesabın yönetici yetkisi yok.', 'invalid');
+    }
+    await persist(res);
+    await SecureStore.setItemAsync(ADMIN_KEY, '1');
+    set({ status: 'signedIn', user: res.user, adminMode: true });
   },
 
   async signUp(fullName, email, password) {
     const res = await authApi.register({ fullName: fullName.trim(), email: email.trim(), password });
     await persist(res);
-    set({ status: 'signedIn', user: res.user });
+    set({ status: 'signedIn', user: res.user, adminMode: false });
   },
 
   async signOut() {
@@ -58,6 +85,19 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
     await tokenStorage.clear();
     await SecureStore.deleteItemAsync(USER_KEY);
-    set({ status: 'signedOut', user: null });
+    await SecureStore.deleteItemAsync(ADMIN_KEY);
+    set({ status: 'signedOut', user: null, adminMode: false });
+  },
+
+  async setUser(user) {
+    await SecureStore.setItemAsync(USER_KEY, JSON.stringify(user));
+    set({ user });
+  },
+
+  async clearSession() {
+    await tokenStorage.clear();
+    await SecureStore.deleteItemAsync(USER_KEY);
+    await SecureStore.deleteItemAsync(ADMIN_KEY);
+    set({ status: 'signedOut', user: null, adminMode: false });
   },
 }));

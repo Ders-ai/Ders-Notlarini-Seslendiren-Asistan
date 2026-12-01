@@ -11,6 +11,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { SplashView } from '@/components/brand/SplashView';
+import { useSettingsStore } from '@/store/settings';
 import { useAuthStore } from '@/store/auth';
 import { useTheme } from '@/theme';
 
@@ -22,6 +23,8 @@ const MIN_SPLASH_MS = 900;
 export default function RootLayout() {
   const { dark, colors } = useTheme();
   const status = useAuthStore((s) => s.status);
+  // Yönetici girişiyle açılan oturumda yalnızca yönetim ekranları kayıtlıdır; sunucu da AdminOnly politikasıyla korur.
+  const adminMode = useAuthStore((s) => s.adminMode && s.user?.role === 'Admin');
   const restore = useAuthStore((s) => s.restore);
   const [minDone, setMinDone] = useState(false);
   const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000 } } }));
@@ -35,6 +38,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     restore();
+    void useSettingsStore.getState().load();
     const t = setTimeout(() => setMinDone(true), MIN_SPLASH_MS);
     return () => clearTimeout(t);
   }, [restore]);
@@ -61,7 +65,15 @@ export default function RootLayout() {
             <SplashView />
           ) : (
             <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background }, animation: 'slide_from_right' }}>
-              <Stack.Protected guard={signedIn}>
+              <Stack.Protected guard={signedIn && adminMode}>
+                <Stack.Screen name="yonetim/index" options={{ animation: 'fade' }} />
+                <Stack.Screen name="yonetim/sikayetler" />
+                <Stack.Screen name="yonetim/inceleme/[id]" />
+                <Stack.Screen name="yonetim/askiya-al" />
+                <Stack.Screen name="yonetim/denetim" />
+                <Stack.Screen name="yonetim/kullanicilar" />
+              </Stack.Protected>
+              <Stack.Protected guard={signedIn && !adminMode}>
                 <Stack.Screen name="(tabs)" />
                 <Stack.Screen name="bildirim-izni" options={{ animation: 'fade' }} />
                 <Stack.Screen name="belge/[id]" />
@@ -76,6 +88,11 @@ export default function RootLayout() {
                 <Stack.Screen name="grup/[id]" />
                 <Stack.Screen name="grup-katil" />
                 <Stack.Screen name="sikayet" options={{ animation: 'slide_from_bottom' }} />
+                <Stack.Screen name="ayarlar" />
+                <Stack.Screen name="bildirim-ayarlari" />
+                <Stack.Screen name="hesabi-sil" />
+                <Stack.Screen name="profil-duzenle" options={{ animation: 'slide_from_bottom' }} />
+                <Stack.Screen name="indirilenler" />
               </Stack.Protected>
               <Stack.Protected guard={!signedIn}>
                 <Stack.Screen name="(auth)" />
