@@ -102,6 +102,11 @@ export default function LoginScreen() {
           </Text>
         </Pressable>
       </View>
+      <Pressable accessibilityRole="link" onPress={() => router.push('/yonetici-giris')} hitSlop={8} style={styles.admin}>
+        <Text variant="caption" tone="secondary">
+          Yönetici girişi
+        </Text>
+      </Pressable>
     </Screen>
   );
 }
@@ -111,5 +116,6 @@ const styles = StyleSheet.create({
   head: { gap: spacing.sm, marginBottom: spacing.sm },
   forgot: { alignSelf: 'flex-end', paddingVertical: spacing.xs },
   spacer: { flex: 1, minHeight: spacing.xl },
-  footer: { flexDirection: 'row', justifyContent: 'center', paddingBottom: spacing.lg },
+  footer: { flexDirection: 'row', justifyContent: 'center', paddingBottom: spacing.sm },
+  admin: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingBottom: spacing.sm },
 });

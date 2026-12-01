@@ -12,7 +12,7 @@ import { fonts, palette, radius, spacing, useTheme } from '@/theme';
 type IconT = ComponentType<{ size?: number; strokeWidth?: number; color?: string }>;
 const fmt = (n?: number) => (n == null ? '–' : n.toLocaleString('tr-TR'));
 
-/** 7.1 · Yönetim paneli (GET admin/stats). Yalnızca Yönetici rolüne açılır. */
+/** 7.1 · Yönetim paneli (GET admin/stats). Yalnızca "Yönetici girişi" ile açılan oturumda görünür. */
 export default function AdminHome() {
   const { colors } = useTheme();
   const s = useAdminStats();
@@ -49,6 +49,7 @@ export default function AdminHome() {
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: colors.background }]}>
       <AdminHeader
+        root
         title="Yönetim Paneli"
         sub="Son 7 gün"
         right={

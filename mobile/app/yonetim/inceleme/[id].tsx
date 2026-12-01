@@ -1,4 +1,4 @@
-import { IconBan, IconExternalLink } from '@tabler/icons-react-native';
+import { IconBan, IconBell, IconExternalLink } from '@tabler/icons-react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -12,7 +12,10 @@ import { AdminHeader } from '@/features/admin/AdminHeader';
 import { PRIVACY_LABEL } from '@/features/settings/PrivacySheet';
 import { palette, radius, spacing, useTheme } from '@/theme';
 
-/** 7.3 · İçerik inceleme (PUT admin/reports/{id}). Karar gerekçesi zorunlu, denetim kaydına yazılır ve sonradan değiştirilemez. */
+/**
+ * 7.3 · İçerik inceleme (PUT admin/reports/{id}). Karar gerekçesi zorunlu, denetim kaydına yazılır ve sonradan değiştirilemez.
+ * Kaldırılırsa gerekçe içerik sahibine bildirilir; şikâyet edenlere yalnızca sonuç gider (gerekçe ve kimlikler paylaşılmaz).
+ */
 export default function ReviewScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors } = useTheme();
@@ -116,11 +119,55 @@ export default function ReviewScreen() {
               </Text>
             </Card>
           ) : (
-            <Input label="Karar gerekçesi" placeholder="Denetim kaydına yazılır (zorunlu)" value={note} onChangeText={setNote} multiline maxLength={500} style={{ minHeight: 90, textAlignVertical: 'top' }} />
+            <>
+              <Input label="Karar gerekçesi" placeholder="Örn. 3. kartta 2NF ile 3NF karıştırılmış (zorunlu)" value={note} onChangeText={setNote} multiline maxLength={500} style={{ minHeight: 90, textAlignVertical: 'top' }} />
+              <Card style={{ gap: spacing.md }}>
+                <View style={styles.previewHead}>
+                  <IconBell size={16} color={colors.textSecondary} />
+                  <Text variant="label">Karar sonrası gidecek bildirimler</Text>
+                </View>
+                <View style={{ gap: 4 }}>
+                  <Text variant="overline" tone="accent">
+                    İÇERİĞİ KALDIRIRSAN
+                  </Text>
+                  <Text variant="caption">
+                    <Text variant="caption" style={{ fontWeight: '700' }}>
+                      {g.ownerName}:{' '}
+                    </Text>
+                    “{g.title}” içeriğin kaldırıldı. Gerekçe: {note.trim() || '…'}
+                  </Text>
+                  <Text variant="caption">
+                    <Text variant="caption" style={{ fontWeight: '700' }}>
+                      Şikâyet edenler ({g.count}):{' '}
+                    </Text>
+                    Şikâyetin incelendi: içerik kaldırıldı.
+                  </Text>
+                </View>
+                <View style={{ gap: 4 }}>
+                  <Text variant="overline" tone="secondary">
+                    ŞİKÂYETİ REDDEDERSEN
+                  </Text>
+                  {g.autoHidden ? (
+                    <Text variant="caption">
+                      <Text variant="caption" style={{ fontWeight: '700' }}>
+                        {g.ownerName}:{' '}
+                      </Text>
+                      “{g.title}” incelendi ve yeniden yayında.
+                    </Text>
+                  ) : null}
+                  <Text variant="caption">
+                    <Text variant="caption" style={{ fontWeight: '700' }}>
+                      Şikâyet edenler ({g.count}):{' '}
+                    </Text>
+                    Şikâyetin incelendi: içerik kurallara uygun bulundu.
+                  </Text>
+                </View>
+                <Text variant="caption" tone="secondary">
+                  Şikâyet edenlerin kimliği içerik sahibine gösterilmez. Gerekçe her durumda denetim kaydına yazılır ve sonradan değiştirilemez.
+                </Text>
+              </Card>
+            </>
           )}
-          <Text variant="caption" tone="secondary">
-            Reddedilirse otomatik gizlenen içerik yeniden yayına alınır. Her karar denetim kaydına yazılır; sonradan düzenlenemez.
-          </Text>
         </ScrollView>
         {!closed ? (
           <View style={styles.footer}>
@@ -149,5 +196,6 @@ const styles = StyleSheet.create({
   n: { minWidth: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   footer: { paddingHorizontal: spacing.xl, paddingBottom: spacing.lg, paddingTop: spacing.sm, gap: spacing.xs },
   row: { flexDirection: 'row', gap: spacing.sm },
+  previewHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   suspend: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44 },
 });

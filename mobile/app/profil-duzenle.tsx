@@ -1,4 +1,4 @@
-import { IconCamera, IconCheck, IconCircle, IconKey, IconLogout, IconX } from '@tabler/icons-react-native';
+import { IconCamera, IconCheck, IconCircle, IconKey, IconX } from '@tabler/icons-react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -12,11 +12,11 @@ import { isStrongPassword, passwordRules } from '@/lib/validation';
 import { useAuthStore } from '@/store/auth';
 import { palette, spacing, useTheme } from '@/theme';
 
-/** 6.5 · Profili düzenle (PUT /users/me). E-posta giriş kimliği olduğu için buradan değiştirilmez. */
+/** 6.5 · Profili düzenle (PUT /users/me). E-posta giriş kimliği olduğu için buradan değiştirilmez. Çıkış Ayarlar'da. */
 export default function EditProfileScreen() {
   const { colors } = useTheme();
   const qc = useQueryClient();
-  const { user, setUser, signOut } = useAuthStore();
+  const { user, setUser } = useAuthStore();
   const extra = useProfileExtra();
   const [name, setName] = useState(user?.fullName ?? '');
   const [uni, setUni] = useState('');
@@ -44,12 +44,6 @@ export default function EditProfileScreen() {
       setBusy(false);
     }
   };
-
-  const logout = () =>
-    Alert.alert('Çıkış yap', 'Bu cihazdaki oturumun kapatılacak.', [
-      { text: 'Vazgeç', style: 'cancel' },
-      { text: 'Çıkış yap', style: 'destructive', onPress: () => (qc.clear(), void signOut()) },
-    ]);
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: colors.background }]}>
@@ -91,7 +85,6 @@ export default function EditProfileScreen() {
           <Section>
             <Row icon={IconKey} title="Şifreyi değiştir" onPress={() => setPw(true)} last />
           </Section>
-          <Button title="Çıkış yap" variant="secondary" icon={<IconLogout size={18} strokeWidth={1.75} color={palette.nar} />} onPress={logout} />
         </ScrollView>
       </KeyboardAvoidingView>
       <ChangePasswordSheet visible={pw} onClose={() => setPw(false)} />

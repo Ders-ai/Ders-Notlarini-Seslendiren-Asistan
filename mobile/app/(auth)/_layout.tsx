@@ -27,6 +27,7 @@ export default function AuthLayout() {
       <Stack.Screen name="giris" />
       <Stack.Screen name="tanitim" options={{ animation: 'fade' }} />
       <Stack.Screen name="kayit" />
+      <Stack.Screen name="yonetici-giris" />
       <Stack.Screen name="sifre-sifirla/index" />
       <Stack.Screen name="sifre-sifirla/kod" />
       <Stack.Screen name="sifre-sifirla/yeni" />
