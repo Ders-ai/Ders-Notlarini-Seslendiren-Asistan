@@ -41,7 +41,7 @@ const call = async <T>(fn: () => Promise<T>) => {
 // Örnek (mock) uygulama — backend bağlanana kadar. Kurallar backend ile aynı:
 // dakikada 10 deneme, hatalı şifre "E-posta veya şifre hatalı.", kod 6 hane.
 // Örnek hesap: herhangi bir e-posta + "yanlis" dışındaki geçerli şifre.
-// E-postası "admin" ile başlayan hesap Yönetici rolüyle girer (Bölüm 7'yi denemek için).
+// E-postası "admin" ile başlayan hesap Yönetici rolündedir; "Yönetici girişi"nden panele girer (Bölüm 7).
 // ---------------------------------------------------------------------------
 const wait = (ms = 700) => new Promise((r) => setTimeout(r, ms));
 let attempts: number[] = [];

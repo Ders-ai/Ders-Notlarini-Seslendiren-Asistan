@@ -23,8 +23,8 @@ const MIN_SPLASH_MS = 900;
 export default function RootLayout() {
   const { dark, colors } = useTheme();
   const status = useAuthStore((s) => s.status);
-  // Yönetim ekranları yalnızca JWT'deki rol Admin ise kayıtlıdır; sunucu da AdminOnly politikasıyla korur.
-  const isAdmin = useAuthStore((s) => s.user?.role === 'Admin');
+  // Yönetici girişiyle açılan oturumda yalnızca yönetim ekranları kayıtlıdır; sunucu da AdminOnly politikasıyla korur.
+  const adminMode = useAuthStore((s) => s.adminMode && s.user?.role === 'Admin');
   const restore = useAuthStore((s) => s.restore);
   const [minDone, setMinDone] = useState(false);
   const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000 } } }));
@@ -65,7 +65,15 @@ export default function RootLayout() {
             <SplashView />
           ) : (
             <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background }, animation: 'slide_from_right' }}>
-              <Stack.Protected guard={signedIn}>
+              <Stack.Protected guard={signedIn && adminMode}>
+                <Stack.Screen name="yonetim/index" options={{ animation: 'fade' }} />
+                <Stack.Screen name="yonetim/sikayetler" />
+                <Stack.Screen name="yonetim/inceleme/[id]" />
+                <Stack.Screen name="yonetim/askiya-al" />
+                <Stack.Screen name="yonetim/denetim" />
+                <Stack.Screen name="yonetim/kullanicilar" />
+              </Stack.Protected>
+              <Stack.Protected guard={signedIn && !adminMode}>
                 <Stack.Screen name="(tabs)" />
                 <Stack.Screen name="bildirim-izni" options={{ animation: 'fade' }} />
                 <Stack.Screen name="belge/[id]" />
@@ -85,14 +93,6 @@ export default function RootLayout() {
                 <Stack.Screen name="hesabi-sil" />
                 <Stack.Screen name="profil-duzenle" options={{ animation: 'slide_from_bottom' }} />
                 <Stack.Screen name="indirilenler" />
-                <Stack.Protected guard={isAdmin}>
-                  <Stack.Screen name="yonetim/index" />
-                  <Stack.Screen name="yonetim/sikayetler" />
-                  <Stack.Screen name="yonetim/inceleme/[id]" />
-                  <Stack.Screen name="yonetim/askiya-al" />
-                  <Stack.Screen name="yonetim/denetim" />
-                  <Stack.Screen name="yonetim/kullanicilar" />
-                </Stack.Protected>
               </Stack.Protected>
               <Stack.Protected guard={!signedIn}>
                 <Stack.Screen name="(auth)" />

@@ -1,19 +1,33 @@
-import { IconChevronLeft } from '@tabler/icons-react-native';
+import { IconChevronLeft, IconLogout } from '@tabler/icons-react-native';
+import { Alert } from 'react-native';
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { IconButton, Text } from '@/components/ui';
+import { useAuthStore } from '@/store/auth';
 import { spacing, useTheme } from '@/theme';
 
-/** Yönetim ekranlarının ortak başlığı: geri, ortada başlık ve alt yazı, sağda isteğe bağlı öğe. */
-export function AdminHeader({ title, sub, right }: { title: string; sub?: string; right?: ReactNode }) {
+/** Yönetim ekranlarının ortak başlığı. Ana panelde (root) geri yerine çıkış düğmesi gösterilir. */
+export function AdminHeader({ title, sub, right, root }: { title: string; sub?: string; right?: ReactNode; root?: boolean }) {
   const { colors } = useTheme();
+  const signOut = useAuthStore((s) => s.signOut);
+  const logout = () =>
+    Alert.alert('Panelden çıkış', 'Yönetici oturumu kapatılacak.', [
+      { text: 'Vazgeç', style: 'cancel' },
+      { text: 'Çıkış yap', style: 'destructive', onPress: () => void signOut() },
+    ]);
   return (
     <View style={styles.header}>
-      <IconButton label="Geri" onPress={() => router.back()}>
-        <IconChevronLeft size={22} strokeWidth={1.75} color={colors.text} />
-      </IconButton>
+      {root ? (
+        <IconButton label="Çıkış yap" onPress={logout}>
+          <IconLogout size={20} strokeWidth={1.75} color={colors.text} />
+        </IconButton>
+      ) : (
+        <IconButton label="Geri" onPress={() => router.back()}>
+          <IconChevronLeft size={22} strokeWidth={1.75} color={colors.text} />
+        </IconButton>
+      )}
       <View style={{ flex: 1 }}>
         <Text variant="label" align="center" numberOfLines={1}>
           {title}

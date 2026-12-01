@@ -245,6 +245,10 @@ const mock = {
     await wait(300);
     return notifications;
   },
+  /** Yalnızca örnek veri: başka bir ekranın ürettiği bildirimi listeye ekler. */
+  async pushMock(message: string) {
+    notifications = [{ id: uid(), title: 'Bildirim', message, isRead: false, createdAt: new Date().toISOString() }, ...notifications];
+  },
   async markAllRead() {
     await wait(200);
     notifications = notifications.map((n) => ({ ...n, isRead: true }));

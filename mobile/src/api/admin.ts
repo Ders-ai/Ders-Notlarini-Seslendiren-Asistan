@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { api } from './client';
 import { apiConfig } from './config';
-import type { SharedContentType } from './social';
+import { socialApi, type SharedContentType } from './social';
 
 /**
  * FG-8 Yönetim paneli (AdminController, yalnızca "AdminOnly" politikası).
@@ -160,6 +160,8 @@ const mock = {
   },
   async decide(group: ReportGroup, decision: 3 | 4, note: string) {
     await wait(600);
+    // Sunucu tarafında karar sonrası bildirimler: sahibine (kaldırılırsa gerekçeyle) ve şikâyet edenlere (yalnızca sonuç).
+    if (group.ownerId === 'me' && decision === 3) await socialApi.pushMock(`“${group.title}” içeriğin kaldırıldı. Gerekçe: ${note}`);
     reports = reports.map((r) => (group.reportIds.includes(r.id) ? { ...r, status: decision } : r));
     if (decision === 3) {
       users = users.map((u) => (u.id === group.ownerId ? { ...u, removedContents: u.removedContents + 1 } : u));

@@ -1,8 +1,9 @@
-import { IconBell, IconChevronLeft, IconDownload, IconGauge, IconTextSize, IconMicrophone, IconMoon, IconShare, IconShieldCheck, IconTrash } from '@tabler/icons-react-native';
+import { IconBell, IconChevronLeft, IconLogout, IconDownload, IconGauge, IconTextSize, IconMicrophone, IconMoon, IconShare, IconTrash } from '@tabler/icons-react-native';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { VOICES } from '@/api/learning';
@@ -15,12 +16,18 @@ import { Row, Section } from '@/features/settings/Rows';
 import { useAuthStore } from '@/store/auth';
 import { usePlayerStore } from '@/store/player';
 import { FONT_SCALES, useSettingsStore, type ThemeMode } from '@/store/settings';
-import { fonts, palette, radius, spacing, useTheme } from '@/theme';
+import { fonts, palette, spacing, useTheme } from '@/theme';
 
-/** 6.2 · Ayarlar. Yönetim Paneli satırı yalnızca JWT'deki rol "Admin" ise görünür. */
+/** 6.2 · Ayarlar. Yönetim Paneli burada değil; yöneticiler giriş ekranındaki "Yönetici girişi" ile girer. */
 export default function SettingsScreen() {
   const { colors } = useTheme();
-  const user = useAuthStore((s) => s.user);
+  const signOut = useAuthStore((s) => s.signOut);
+  const qc = useQueryClient();
+  const logout = () =>
+    Alert.alert('Çıkış yap', 'Bu cihazdaki oturumun kapatılacak.', [
+      { text: 'Vazgeç', style: 'cancel' },
+      { text: 'Çıkış yap', style: 'destructive', onPress: () => (qc.clear(), void signOut()) },
+    ]);
   const { voiceId, rate } = usePlayerStore();
   const s = useSettingsStore();
   const dl = useDownloads();
@@ -95,20 +102,7 @@ export default function SettingsScreen() {
         </Section>
 
         <Section>
-          {user?.role === 'Admin' ? (
-            <Row
-              icon={IconShieldCheck}
-              title="Yönetim Paneli"
-              right={
-                <View style={[styles.badge, { backgroundColor: palette.ana }]}>
-                  <Text variant="caption" style={{ color: palette.beyaz, fontSize: 11 }}>
-                    Yönetici
-                  </Text>
-                </View>
-              }
-              onPress={() => router.push('/yonetim')}
-            />
-          ) : null}
+          <Row icon={IconLogout} title="Çıkış yap" onPress={logout} />
           <Row icon={IconTrash} title="Hesabı sil" danger onPress={() => router.push('/hesabi-sil')} last />
         </Section>
 
@@ -141,5 +135,4 @@ const styles = StyleSheet.create({
   stop: { position: 'absolute', width: 24, height: 24, marginLeft: -12, alignItems: 'center', justifyContent: 'center' },
   knob: { width: 10, height: 10, borderRadius: 5 },
   knobActive: { width: 22, height: 22, borderRadius: 11, borderWidth: 3, borderColor: palette.beyaz },
-  badge: { paddingHorizontal: 10, height: 24, borderRadius: radius.chip, justifyContent: 'center' },
 });
