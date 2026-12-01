@@ -12,5 +12,6 @@
   <ItemGroup>
     <ProjectReference Include="..\SesliAsistan.YapayZeka\SesliAsistan.YapayZeka.csproj" />
     <ProjectReference Include="..\..\..\hafta7\src\SesliAsistan.YapayZeka.Hafta7\SesliAsistan.YapayZeka.Hafta7.csproj" />
+    <ProjectReference Include="..\..\..\hafta8\src\SesliAsistan.YapayZeka.Hafta8\SesliAsistan.YapayZeka.Hafta8.csproj" />
   </ItemGroup>
 </Project>

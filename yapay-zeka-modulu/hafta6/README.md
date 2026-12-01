@@ -103,6 +103,7 @@ dotnet run --project src/SesliAsistan.Degerlendirme -- yardim
 | `test-tablo --bolumler ... [--adet 5] [--saglayici zincir/groq/ollama/mock]` | Test sorularını üretir ve `testler.csv` dosyasına yazar. Otomatik doğrulama sonucunu ve soruyu hangi sağlayıcının ürettiğini de gösterir. Groq anahtarı `GROQ_API_KEY` ortam değişkeninden okunur. |
 | `puanla --kartlar ... --testler ... --rouge ... [--cikti ozet.md]` | Etiketlenmiş tablolardan yüzdeleri hesaplar ve rapora konacak Markdown tabloyu yazar. |
 | `icerik-kaybi`, `kalip-adaylari` | Hafta 7 ile eklendi, bkz. [`../hafta7/README.md`](../hafta7/README.md). |
+| `rouge ... --surum 8`, `kart-tablo ... --surum 8` | Hafta 8 iyileştirmeleriyle ölçer; bkz. [`../hafta8/README.md`](../hafta8/README.md). |
 
 ### Ölçüm adımları
 
