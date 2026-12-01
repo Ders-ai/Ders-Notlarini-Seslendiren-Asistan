@@ -9,6 +9,8 @@ using SesliAsistan.Degerlendirme;
 using SesliAsistan.Entities.Enums;
 using SesliAsistan.YapayZeka.Olcum;
 using SesliAsistan.YapayZeka.Yedekler;
+using SesliAsistan.YapayZeka.Hafta7.Kartlar;
+using SesliAsistan.YapayZeka.Hafta7.Olcum;
 
 Console.OutputEncoding = Encoding.UTF8;
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
@@ -28,6 +30,8 @@ try
         "kart-tablo" => await KartTabloAsync(secenekler),
         "test-tablo" => await TestTabloAsync(secenekler),
         "puanla" => Puanla(secenekler),
+        "icerik-kaybi" => await IcerikKaybiAsync(secenekler),
+        "kalip-adaylari" => await KalipAdaylariAsync(secenekler),
         _ => Hata($"Bilinmeyen komut: {args[0]}")
     };
 }
@@ -56,6 +60,13 @@ Komutlar:
               Groq anahtarı: GROQ_API_KEY ortam değişkeni. Ollama: OLLAMA_URL, OLLAMA_MODEL.
   puanla      [--kartlar kartlar.csv] [--testler testler.csv] [--rouge rouge.csv] [--cikti ozet.md]
               Etiketlenmiş tablolardan doğruluk oranlarını hesaplar ve rapora girecek özeti yazar.
+
+Hafta 7:
+  icerik-kaybi  --belge belge.pdf|belge.docx --referans gercek.txt|gercek.docx [--cikti kayip.csv]
+              Uygulamanın çıkardığı metni belgenin gerçek metniyle karşılaştırır (gereksinim: kayıp < %5).
+              Birden fazla belge için --belge ve --referans virgülle ayrılmış listeler alır.
+  kalip-adaylari --duzeltmeler kart-duzeltmeleri.jsonl [--en-az 2]
+              Kullanıcı kart düzeltmelerinden yeni tanım kalıbı adaylarını listeler.
 """);
 
 static Dictionary<string, string> Secenekler(string[] a)
@@ -126,6 +137,7 @@ static async Task<int> KartTabloAsync(Dictionary<string, string> s)
     var cikti = s.GetValueOrDefault("cikti", "kartlar.csv");
     var cikarici = new KeyTermExtractor();
     var eslestirici = new DefinitionMatcher();
+    var guvenDegerlendirici = new KartGuvenDegerlendirici();
     var satirlar = new List<IReadOnlyList<string?>>();
     int kalip = 0;
 
@@ -135,15 +147,16 @@ static async Task<int> KartTabloAsync(Dictionary<string, string> s)
         foreach (var t in cikarici.ExtractKeyTerms(b.Metin, b.Baslik))
         {
             var tanim = eslestirici.FindDefinition(t.Term, b.Metin);
-            var kaynak = TanimKaynagi.Belirle(t.Term, tanim, b.Metin);
-            if (kaynak == TanimKaynagi.Kalip) kalip++;
+            var guven = guvenDegerlendirici.Degerlendir(t.Term, tanim, b.Metin);
+            if (guven.Kaynak == TanimKaynagi.Kalip) kalip++;
             // Tanım bulunamazsa FlashcardService ile aynı yedek cümle kullanılır
             satirlar.Add(new[] { b.Id, b.Baslik, (++no).ToString(), t.Term, F(t.Score),
-                tanim ?? $"{t.Term} kavramı bu bölümde açıklanmıştır.", kaynak, "", "" });
+                tanim ?? $"{t.Term} kavramı bu bölümde açıklanmıştır.", KaynakAdi(guven.Kaynak),
+                guven.NeedsReview ? "evet" : "hayir", "", "" });
         }
     }
 
-    Csv.Yaz(cikti, new[] { "bolum_id", "bolum_baslik", "kart_no", "terim", "puan", "tanim", "tanim_kaynagi", "dogru", "not" }, satirlar);
+    Csv.Yaz(cikti, new[] { "bolum_id", "bolum_baslik", "kart_no", "terim", "puan", "tanim", "tanim_kaynagi", "duzenleme_onerilir", "dogru", "not" }, satirlar);
     Console.WriteLine($"{bolumler.Count} bölümden {satirlar.Count} kart üretildi; {kalip} tanesinin tanımı gerçek bir tanım kalıbından (':', denir, adlandırılır, -dır/-dir) geldi.");
     Console.WriteLine($"Şimdi '{cikti}' dosyasındaki 'dogru' sütununu E/H ile doldurun (kart doğru ve işe yarar mı?).");
     return 0;
@@ -242,7 +255,7 @@ static int Puanla(Dictionary<string, string> s)
         var kartlar = Csv.Oku(kartYolu);
         var o = Puanlama.Hesapla(kartlar, "dogru");
         md.AppendLine($"| Bilgi kartı doğruluğu | {Yuzde(o.Oran)} | {o.Etiketli}/{o.Toplam} etiketli |");
-        var kalip = kartlar.Where(k => k.GetValueOrDefault("tanim_kaynagi") == TanimKaynagi.Kalip).ToList();
+        var kalip = kartlar.Where(k => k.GetValueOrDefault("tanim_kaynagi") == KaynakAdi(TanimKaynagi.Kalip)).ToList();
         var ok = Puanlama.Hesapla(kalip, "dogru");
         md.AppendLine($"| – tanımı kalıptan bulunan kartlar | {Yuzde(ok.Oran)} | {ok.Etiketli}/{ok.Toplam} etiketli |");
         md.AppendLine($"| Tanımı kalıptan bulunan kart oranı | {Yuzde(kartlar.Count == 0 ? null : (double)kalip.Count / kartlar.Count)} | {kartlar.Count} |");
@@ -272,6 +285,67 @@ static int Puanla(Dictionary<string, string> s)
         File.WriteAllText(ciktiYolu, metin, new UTF8Encoding(false));
         Console.WriteLine($"Özet yazıldı: {Path.GetFullPath(ciktiYolu)}");
     }
+    return 0;
+}
+
+static string KaynakAdi(TanimKaynagi k) => k switch
+{
+    TanimKaynagi.Kalip => "kalip",
+    TanimKaynagi.TerimCumlesi => "terim_gecen_cumle",
+    _ => "sabit_yedek"
+};
+
+// ---------------------------------------------------------------- icerik-kaybi (Hafta 7)
+static async Task<int> IcerikKaybiAsync(Dictionary<string, string> s)
+{
+    var belgeler = Gerekli(s, "belge").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    var referanslar = Gerekli(s, "referans").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    if (belgeler.Length != referanslar.Length)
+        throw new ArgumentException("--belge ve --referans aynı sayıda dosya içermeli.");
+    var cikti = s.GetValueOrDefault("cikti", "icerik-kaybi.csv");
+
+    var satirlar = new List<IReadOnlyList<string?>>();
+    long toplamRef = 0, toplamEslesen = 0;
+    for (int i = 0; i < belgeler.Length; i++)
+    {
+        List<Bolum> bolumler;
+        try { bolumler = await Bolumler.OkuAsync(belgeler[i]); }
+        catch (InvalidOperationException ex)
+        {
+            // Taranmış PDF gibi metin içermeyen belgeler kapsam dışı; genel orana katılmaz
+            Console.WriteLine($"{Path.GetFileName(belgeler[i])}: metin çıkarılamadı, ölçüme katılmadı ({ex.Message})");
+            satirlar.Add(new[] { Path.GetFileName(belgeler[i]), Path.GetFileName(referanslar[i]), "", "", "", "çıkarılamadı", ex.Message });
+            continue;
+        }
+        // Uygulamanın sakladığı haliyle: bölüm başlıkları + içerikleri
+        var cikarilan = string.Join("\n", bolumler.Select(b => b.Baslik + "\n" + b.Metin));
+        var referans = IcerikKaybi.ReferansOku(referanslar[i]);
+        var r = IcerikKaybi.Hesapla(referans, cikarilan);
+        toplamRef += r.ReferansKelime;
+        toplamEslesen += r.Eslesen;
+        satirlar.Add(new[] { Path.GetFileName(belgeler[i]), Path.GetFileName(referanslar[i]), r.ReferansKelime.ToString(),
+            r.CikarilanKelime.ToString(), r.Eslesen.ToString(), Yuzde(r.KayipOrani),
+            string.Join(", ", r.EnCokKaybolan.Select(x => $"{x.Kelime}({x.Eksik})")) });
+        Console.WriteLine($"{Path.GetFileName(belgeler[i])}: kayıp {Yuzde(r.KayipOrani)} ({r.ReferansKelime - r.Eslesen}/{r.ReferansKelime} kelime)");
+    }
+    Csv.Yaz(cikti, new[] { "belge", "referans", "referans_kelime", "cikarilan_kelime", "eslesen", "kayip", "en_cok_kaybolan" }, satirlar);
+    var genel = toplamRef == 0 ? 0 : 1 - (double)toplamEslesen / toplamRef;
+    Console.WriteLine($"Genel içerik kaybı: {Yuzde(genel)} (hedef < %5: {(genel < 0.05 ? "SAĞLANDI" : "SAĞLANMADI")})");
+    Console.WriteLine($"Ayrıntılar: {Path.GetFullPath(cikti)}");
+    return 0;
+}
+
+// ---------------------------------------------------------------- kalip-adaylari (Hafta 7)
+static async Task<int> KalipAdaylariAsync(Dictionary<string, string> s)
+{
+    var depo = new JsonlKartDuzeltmeDeposu(Gerekli(s, "duzeltmeler"));
+    var enAz = int.TryParse(s.GetValueOrDefault("en-az", "2"), out var n) ? Math.Max(1, n) : 2;
+    var duzeltmeler = await depo.TumuAsync();
+    var adaylar = KalipAdayCikarici.Cikar(duzeltmeler, enAz);
+    Console.WriteLine($"{duzeltmeler.Count} düzeltmeden {adaylar.Count} kalıp adayı (en az {enAz} farklı terimde tekrar eden):");
+    foreach (var a in adaylar)
+        Console.WriteLine($"  \"... {a.Ifade}\"  {a.Sayi} terim  (ör. {string.Join(", ", a.OrnekTerimler)})");
+    if (adaylar.Count == 0) Console.WriteLine("  Henüz aday yok; daha fazla düzeltme biriktikçe tekrar çalıştırın.");
     return 0;
 }
 
