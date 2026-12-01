@@ -1,10 +1,12 @@
 import { IconBell, IconFileText, IconFlame, IconHeadphones, IconListTree, IconPlayerPlayFilled, IconPlus, IconStack2, IconTarget, IconUpload } from '@tabler/icons-react-native';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
 
 import { useUnreadCount } from '@/api/social';
-import { useDocuments } from '@/api/documents';
+import { documentsApi, useDocuments } from '@/api/documents';
+import { flatten } from '@/features/documents/flatten';
 import { VoiceCloud } from '@/components/brand/VoiceCloud';
 import { Button, Card, IconBox, ProgressBar, Screen, Text } from '@/components/ui';
 import { UploadSheet } from '@/features/documents/UploadSheet';
@@ -25,6 +27,23 @@ export default function TodayScreen() {
   const list = docs.data ?? [];
   const empty = docs.isSuccess && list.length === 0;
   const continueDoc = list.find((d) => d.id === 'vy5') ?? list.find((d) => d.status === 'Ready');
+  const qc = useQueryClient();
+  const [opening, setOpening] = useState(false);
+  /** Oynat düğmesi konu akışını atlayıp doğrudan oynatıcıyı (ses bulutu) açar. */
+  const listen = async () => {
+    if (!continueDoc) return;
+    setOpening(true);
+    try {
+      const doc = await qc.fetchQuery({ queryKey: ['document', continueDoc.id], queryFn: () => documentsApi.get(continueDoc.id) });
+      const flat = flatten(doc.sections);
+      const i = Math.max(0, flat.findIndex((f) => f.node.title.includes('İkili Arama Ağaçları')));
+      const f = flat[i];
+      if (!f) return router.push({ pathname: '/belge/[id]', params: { id: continueDoc.id } });
+      router.push({ pathname: '/oynatici', params: { docId: doc.id, sectionId: f.node.id, docTitle: doc.title, position: String(i + 1), count: String(flat.length) } });
+    } finally {
+      setOpening(false);
+    }
+  };
 
   return (
     <Screen withTabBar>
@@ -96,9 +115,16 @@ export default function TodayScreen() {
                   <View style={{ flex: 1 }}>
                     <ProgressBar value={0.62} />
                   </View>
-                  <View style={[styles.play, { backgroundColor: palette.nar }]}>
-                    <IconPlayerPlayFilled size={22} color={palette.beyaz} />
-                  </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Kaldığın yerden dinle"
+                    hitSlop={8}
+                    disabled={opening}
+                    onPress={listen}
+                    style={[styles.play, { backgroundColor: palette.nar }]}
+                  >
+                    {opening ? <ActivityIndicator color={palette.beyaz} /> : <IconPlayerPlayFilled size={22} color={palette.beyaz} />}
+                  </Pressable>
                 </View>
               </View>
             </Pressable>
