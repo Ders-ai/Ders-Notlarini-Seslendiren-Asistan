@@ -1,0 +1,11 @@
+[
+  {
+    "id": "ornek-1",
+    "metin": "Veri yapıları, bilgisayar belleğindeki verilerin düzenlenme biçimidir. Doğru veri yapısını seçmek programın hızını doğrudan etkiler. Dizi, aynı türden elemanların bellekte ardışık olarak tutulduğu yapıdır. Dizilerde bir elemana indeks ile sabit sürede erişilir. Ancak diziye eleman eklemek ya da silmek, diğer elemanların kaydırılmasını gerektirebilir. Bağlı liste, her düğümün bir sonraki düğümün adresini tuttuğu yapıdır. Bağlı listede eleman ekleme ve silme işlemleri kolaydır. Buna karşın bağlı listede bir elemana ulaşmak için baştan itibaren gezmek gerekir. Yığın, son giren elemanın ilk çıktığı bir yapıdır. Kuyruk ise ilk giren elemanın ilk çıktığı yapıdır. Ağaç, düğümlerin hiyerarşik olarak bağlandığı doğrusal olmayan bir yapıdır.",
+    "referanslar": {
+      "kisa": "Veri yapıları verilerin bellekte düzenlenme biçimidir. Dizi indeksle hızlı erişim sağlar, bağlı liste ekleme ve silmeyi kolaylaştırır.",
+      "orta": "Veri yapıları verilerin bellekte düzenlenme biçimidir ve programın hızını etkiler. Dizide elemanlar ardışık tutulur ve indeksle sabit sürede erişilir. Bağlı listede her düğüm sonrakinin adresini tutar; ekleme ve silme kolaydır ama erişim için baştan gezmek gerekir.",
+      "detayli": "Veri yapıları verilerin bellekte düzenlenme biçimidir ve doğru seçim programın hızını etkiler. Dizi aynı türden elemanları ardışık tutar, indeksle sabit sürede erişim sağlar ama ekleme ve silmede kaydırma gerekir. Bağlı listede her düğüm sonraki düğümün adresini tutar, ekleme ve silme kolaydır, erişim için baştan gezilir. Yığın son giren ilk çıkar, kuyruk ilk giren ilk çıkar mantığıyla çalışır. Ağaç hiyerarşik ve doğrusal olmayan bir yapıdır."
+    }
+  }
+]
