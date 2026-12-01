@@ -3,12 +3,13 @@ import { useQuery } from '@tanstack/react-query';
 import * as Speech from 'expo-speech';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { learningApi, SUMMARY_RATIO, type SummaryLength } from '@/api/learning';
 import { Card, IconButton, ProgressBar, Segmented, Text } from '@/components/ui';
 import { estimateSeconds, mmss, splitSentences } from '@/lib/sentences';
+import { ShareSheet, type ShareTarget } from '@/features/social/ShareSheet';
 import { usePlayerStore } from '@/store/player';
 import { palette, spacing, useTheme } from '@/theme';
 
@@ -19,6 +20,7 @@ export default function SummaryScreen() {
   const [length, setLength] = useState<SummaryLength>('Medium');
   const [playing, setPlaying] = useState(false);
   const [index, setIndex] = useState(-1);
+  const [share, setShare] = useState<ShareTarget | null>(null);
   const rate = usePlayerStore((s) => s.rate);
 
   const section = useQuery({ queryKey: ['section', docId, sectionId], queryFn: () => learningApi.section(docId, sectionId) });
@@ -73,7 +75,7 @@ export default function SummaryScreen() {
             {section.data?.title ?? ''}
           </Text>
         </View>
-        <IconButton label="Paylaş" onPress={() => Alert.alert('Paylaş', 'Paylaşım Bölüm 5 ile gelecek.')}>
+        <IconButton label="Paylaş" onPress={() => setShare({ type: 1, id: sectionId, title: section.data?.title ?? 'Sesli özet', meta: `Sesli özet · ${({ Short: 'kısa', Medium: 'orta', Detailed: 'detaylı' } as const)[length]}` })}>
           <IconShare size={20} strokeWidth={1.75} color={colors.text} />
         </IconButton>
       </View>
@@ -120,6 +122,7 @@ export default function SummaryScreen() {
           {mmss(total)}
         </Text>
       </View>
+      <ShareSheet target={share} onClose={() => setShare(null)} />
     </SafeAreaView>
   );
 }

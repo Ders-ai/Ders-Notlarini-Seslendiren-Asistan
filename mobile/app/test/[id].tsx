@@ -3,13 +3,14 @@ import * as Speech from 'expo-speech';
 import { useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
 import { DAILY_QUIZ_LIMIT, studyApi, useQuiz, useQuizHistory, type QuizAttemptResultDto, type QuizDetailDto } from '@/api/study';
 import { VoiceCloud } from '@/components/brand/VoiceCloud';
 import { Button, Card, IconButton, Text } from '@/components/ui';
+import { ShareSheet, type ShareTarget } from '@/features/social/ShareSheet';
 import { usePlayerStore } from '@/store/player';
 import { fonts, palette, radius, spacing, useTheme } from '@/theme';
 
@@ -224,13 +225,14 @@ function Result({ quiz, result, onRetry }: { quiz: QuizDetailDto; result: QuizAt
   const hist = useQuizHistory(quiz.id);
   const prev = hist.data?.[1]?.score;
   const wrong = result.results.filter((r) => !r.isCorrect);
+  const [share, setShare] = useState<ShareTarget | null>(null);
 
   return (
     <>
       <Header
         title="Test sonucu"
         right={
-          <IconButton label="Paylaş" onPress={() => Alert.alert('Paylaş', 'Paylaşım Bölüm 5 ile gelecek.')}>
+          <IconButton label="Paylaş" onPress={() => setShare({ type: 3, id: quiz.id, title: quiz.title, meta: `Test · ${quiz.questions.length} soru` })}>
             <IconShare size={20} strokeWidth={1.75} color={colors.text} />
           </IconButton>
         }
@@ -285,6 +287,7 @@ function Result({ quiz, result, onRetry }: { quiz: QuizDetailDto; result: QuizAt
         <Button title="Tekrar çöz" variant="secondary" onPress={onRetry} style={{ flex: 1 }} />
         <Button title="Bitir" onPress={() => router.back()} style={{ flex: 1 }} />
       </View>
+      <ShareSheet target={share} onClose={() => setShare(null)} />
     </>
   );
 }

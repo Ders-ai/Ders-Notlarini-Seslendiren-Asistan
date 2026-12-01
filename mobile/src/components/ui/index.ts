@@ -17,3 +17,4 @@ export { PasswordInput } from './PasswordInput';
 export { StepFooter } from './StepFooter';
 export { Sheet } from './Sheet';
 export { Segmented } from './Segmented';
+export { Avatar } from './Avatar';
