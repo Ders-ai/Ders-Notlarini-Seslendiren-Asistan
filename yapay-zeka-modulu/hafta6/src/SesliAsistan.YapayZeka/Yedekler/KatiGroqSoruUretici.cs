@@ -33,7 +33,7 @@ public class KatiGroqSoruUretici : IQuizGenerator
     public async Task<IReadOnlyList<QuizQuestionGeneratedDto>> GenerateAsync(string sectionText, int count, CancellationToken ct = default)
         => await UretAsync(sectionText, count, null, ct);
 
-    internal async Task<IReadOnlyList<QuizQuestionGeneratedDto>> UretAsync(string metin, int adet,
+    public async Task<IReadOnlyList<QuizQuestionGeneratedDto>> UretAsync(string metin, int adet,
         IReadOnlyCollection<string>? haricTut, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(_options.ApiKey))
