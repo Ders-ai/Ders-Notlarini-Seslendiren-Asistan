@@ -11,6 +11,8 @@ using SesliAsistan.YapayZeka.Olcum;
 using SesliAsistan.YapayZeka.Yedekler;
 using SesliAsistan.YapayZeka.Hafta7.Kartlar;
 using SesliAsistan.YapayZeka.Hafta7.Olcum;
+using SesliAsistan.YapayZeka.Hafta8.Kartlar;
+using SesliAsistan.YapayZeka.Hafta8.Ozet;
 
 Console.OutputEncoding = Encoding.UTF8;
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
@@ -51,15 +53,18 @@ static void Yardim() => Console.WriteLine("""
 Ders Asistanı - Yapay zekâ doğruluk ölçüm aracı (Hafta 6)
 
 Komutlar:
-  rouge       --veri referanslar.json [--cikti rouge.csv] [--kok evet|hayir]
+  rouge       --veri referanslar.json [--cikti rouge.csv] [--kok evet|hayir] [--surum 8]
               TextRank özetlerini (kısa/orta/detaylı) ekibin yazdığı referans özetlerle karşılaştırır.
-  kart-tablo  --bolumler bolumler.json|belge.pdf|belge.docx [--cikti kartlar.csv]
+  kart-tablo  --bolumler bolumler.json|belge.pdf|belge.docx [--cikti kartlar.csv] [--surum 8]
               Bilgi kartlarını üretir; 'dogru' sütunu insan tarafından E/H ile doldurulur.
   test-tablo  --bolumler ... [--cikti testler.csv] [--adet 5] [--saglayici zincir|groq|ollama|mock]
               Test sorularını üretir; 'dogru_mu' ve 'metne_dayali_mi' sütunları insan tarafından doldurulur.
               Groq anahtarı: GROQ_API_KEY ortam değişkeni. Ollama: OLLAMA_URL, OLLAMA_MODEL.
   puanla      [--kartlar kartlar.csv] [--testler testler.csv] [--rouge rouge.csv] [--cikti ozet.md]
               Etiketlenmiş tablolardan doğruluk oranlarını hesaplar ve rapora girecek özeti yazar.
+
+  --surum 8   Hafta 8 iyileştirmeleriyle çalıştırır (konum/başlık ağırlıklı özet, terim filtresi,
+              yeni tanım kalıpları). Verilmezse uygulamanın mevcut kodu ölçülür; ikisini karşılaştırın.
 
 Hafta 7:
   icerik-kaybi  --belge belge.pdf|belge.docx --referans gercek.txt|gercek.docx [--cikti kayip.csv]
@@ -96,7 +101,9 @@ static async Task<int> RougeAsync(Dictionary<string, string> s)
 
     var kayitlar = JsonSerializer.Deserialize<List<RougeKaydi>>(await File.ReadAllTextAsync(veriYolu),
         new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new();
-    var ozetleyici = new TextRankSummarizer();
+    var surum8 = s.GetValueOrDefault("surum") == "8";
+    var eski = new TextRankSummarizer();
+    var yeni = new KonumAgirlikliOzetleyici();
     var satirlar = new List<IReadOnlyList<string?>>();
     var ortalama = new Dictionary<string, List<(double r1, double rl)>>();
 
@@ -110,7 +117,7 @@ static async Task<int> RougeAsync(Dictionary<string, string> s)
                  })
         {
             if (string.IsNullOrWhiteSpace(referans)) continue;
-            var ozet = ozetleyici.Summarize(k.Metin ?? "", uzunluk);
+            var ozet = surum8 ? yeni.Ozetle(k.Metin ?? "", k.Baslik, uzunluk) : eski.Summarize(k.Metin ?? "", uzunluk);
             var r1 = Rouge.Rouge1(ozet, referans, kok);
             var rl = Rouge.RougeL(ozet, referans, kok);
             satirlar.Add(new[] { k.Id, ad, F(r1.Kesinlik), F(r1.Duyarlilik), F(r1.F1), F(rl.F1),
@@ -123,7 +130,7 @@ static async Task<int> RougeAsync(Dictionary<string, string> s)
     Csv.Yaz(cikti, new[] { "id", "uzunluk", "rouge1_kesinlik", "rouge1_duyarlilik", "rouge1_f1", "rougeL_f1",
         "ozet_kelime", "referans_kelime", "uretilen_ozet" }, satirlar);
 
-    Console.WriteLine($"ROUGE sonuçları ({(kok ? "F5 kök ile" : "kelimenin kendisiyle")}), {kayitlar.Count} belge:");
+    Console.WriteLine($"ROUGE sonuçları ({(surum8 ? "Hafta 8 özetleyici" : "mevcut özetleyici")}, {(kok ? "F5 kök ile" : "kelimenin kendisiyle")}), {kayitlar.Count} belge:");
     foreach (var (ad, l) in ortalama)
         Console.WriteLine($"  {ad,-8} n={l.Count,-3} ROUGE-1 F1={F(l.Average(x => x.r1))}  ROUGE-L F1={F(l.Average(x => x.rl))}");
     Console.WriteLine($"Ayrıntılar: {Path.GetFullPath(cikti)}");
@@ -135,9 +142,10 @@ static async Task<int> KartTabloAsync(Dictionary<string, string> s)
 {
     var bolumler = await Bolumler.OkuAsync(Gerekli(s, "bolumler"));
     var cikti = s.GetValueOrDefault("cikti", "kartlar.csv");
-    var cikarici = new KeyTermExtractor();
-    var eslestirici = new DefinitionMatcher();
-    var guvenDegerlendirici = new KartGuvenDegerlendirici();
+    var surum8 = s.GetValueOrDefault("surum") == "8";
+    IKeyTermExtractor cikarici = surum8 ? new TerimFiltresi(new KeyTermExtractor()) : new KeyTermExtractor();
+    IDefinitionMatcher eslestirici = surum8 ? new GenisTanimEslestirici(new DefinitionMatcher()) : new DefinitionMatcher();
+    IKartGuvenDegerlendirici guvenDegerlendirici = surum8 ? new GenisKartGuvenDegerlendirici() : new KartGuvenDegerlendirici();
     var satirlar = new List<IReadOnlyList<string?>>();
     int kalip = 0;
 
@@ -350,4 +358,4 @@ static async Task<int> KalipAdaylariAsync(Dictionary<string, string> s)
 }
 
 record RougeReferanslari(string? Kisa, string? Orta, string? Detayli);
-record RougeKaydi(string Id, string? Metin, RougeReferanslari? Referanslar);
+record RougeKaydi(string Id, string? Metin, RougeReferanslari? Referanslar, string? Baslik = null);
