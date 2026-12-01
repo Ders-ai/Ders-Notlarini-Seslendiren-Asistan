@@ -9,23 +9,14 @@ import { VoiceCloud } from '@/components/brand/VoiceCloud';
 import { Button, Card, IconBox, IconButton, ProgressBar, Text } from '@/components/ui';
 import { DeleteSheet } from '@/features/documents/DeleteSheet';
 import { SectionActionsSheet } from '@/features/documents/SectionActionsSheet';
+import { flatten, type Flat } from '@/features/documents/flatten';
 import { MiniPlayer } from '@/features/player/MiniPlayer';
-import type { DocumentDetailDto, SectionNodeDto } from '@/types/api';
+import type { DocumentDetailDto } from '@/types/api';
 import { palette, radius, spacing, useTheme } from '@/theme';
 
 /** Dakikada okunan karakter (TTS ~ 150 kelime/dk). Süre tahmini için. */
 const CHARS_PER_MIN = 900;
 
-type Flat = { node: SectionNodeDto; group: string };
-
-function flatten(sections: SectionNodeDto[]): Flat[] {
-  const out: Flat[] = [];
-  for (const s of sections) {
-    if (s.children.length === 0) out.push({ node: s, group: s.title });
-    for (const c of s.children) out.push({ node: c, group: s.title });
-  }
-  return out;
-}
 
 /** 2.6 Belge hazırlanıyor · 2.7 Konu akışı · hata durumu. */
 export default function DocumentScreen() {
