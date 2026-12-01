@@ -26,7 +26,13 @@ public static class YapayZekaYedekKaydi
         // Azure sınıfı artık doğrudan ITtsProvider değil, yedekli sağlayıcının birincili
         services.AddHttpClient<AzureSpeechTtsProvider>();
         services.RemoveAll<ITtsProvider>();
-        services.AddTransient<ITtsProvider, YedekliTtsProvider>();
+        // Birden fazla public constructor olduğu için açık fabrika ile kurulur
+        services.AddTransient<ITtsProvider>(sp => new YedekliTtsProvider(
+            sp.GetRequiredService<AzureSpeechTtsProvider>(),
+            sp.GetRequiredService<PiperTtsProvider>(),
+            sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<SesliAsistan.Business.Options.TtsOptions>>(),
+            sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<YedekDavranisOptions>>(),
+            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<YedekliTtsProvider>>()));
 
         services.AddHttpClient<KatiGroqSoruUretici>(c => c.Timeout = TimeSpan.FromSeconds(60));
         services.AddHttpClient<OllamaSoruUretici>((sp, c) =>
@@ -35,7 +41,11 @@ public static class YapayZekaYedekKaydi
             c.Timeout = TimeSpan.FromSeconds(Math.Max(10, o.TimeoutSeconds));
         });
         services.RemoveAll<IQuizGenerator>();
-        services.AddTransient<IQuizGenerator, YedekliSoruUretici>();
+        services.AddTransient<IQuizGenerator>(sp => new YedekliSoruUretici(
+            sp.GetRequiredService<KatiGroqSoruUretici>(),
+            sp.GetRequiredService<OllamaSoruUretici>(),
+            sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<YedekDavranisOptions>>(),
+            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<YedekliSoruUretici>>()));
 
         return services;
     }

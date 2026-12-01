@@ -32,7 +32,7 @@ public class OllamaSoruUretici : IQuizGenerator
     public Task<IReadOnlyList<QuizQuestionGeneratedDto>> GenerateAsync(string sectionText, int count, CancellationToken ct = default)
         => UretAsync(sectionText, count, null, ct);
 
-    internal async Task<IReadOnlyList<QuizQuestionGeneratedDto>> UretAsync(string metin, int adet,
+    public async Task<IReadOnlyList<QuizQuestionGeneratedDto>> UretAsync(string metin, int adet,
         IReadOnlyCollection<string>? haricTut, CancellationToken ct)
     {
         if (!_options.Enabled)
