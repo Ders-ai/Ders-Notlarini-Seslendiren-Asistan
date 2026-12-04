@@ -1,7 +1,10 @@
 import * as SecureStore from 'expo-secure-store';
 import { create } from 'zustand';
 
+import { Alert } from 'react-native';
+
 import { ApiError, authApi } from '@/api/auth';
+import { setSessionHandlers } from '@/api/client';
 import { tokenStorage } from '@/api/tokenStorage';
 import type { AuthResponse, UserDto } from '@/types/api';
 
@@ -28,7 +31,7 @@ const USER_KEY = 'dersai.user';
 const ADMIN_KEY = 'dersai.adminMode';
 
 async function persist(res: AuthResponse) {
-  await tokenStorage.save(res.accessToken, res.refreshToken);
+  await tokenStorage.save(res.accessToken, res.refreshToken, res.accessTokenExpiresAt);
   await SecureStore.setItemAsync(USER_KEY, JSON.stringify(res.user));
 }
 
@@ -101,3 +104,15 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({ status: 'signedOut', user: null, adminMode: false });
   },
 }));
+
+// Arka planda oturum yenilenince kullanıcı bilgisi güncellenir; yenileme reddedilirse girişe dönülür.
+setSessionHandlers({
+  onRefreshed: async (user) => {
+    if (user) await useAuthStore.getState().setUser(user as UserDto);
+  },
+  onExpired: async () => {
+    if (useAuthStore.getState().status !== 'signedIn') return;
+    await useAuthStore.getState().clearSession();
+    Alert.alert('Oturumun sona erdi', 'Güvenliğin için yeniden giriş yapman gerekiyor.');
+  },
+});
