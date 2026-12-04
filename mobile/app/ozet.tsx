@@ -80,7 +80,7 @@ export default function SummaryScreen() {
         </IconButton>
       </View>
 
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView overScrollMode="never" contentContainerStyle={styles.body}>
         <Segmented
           options={[
             { key: 'Short', label: 'Kısa' },

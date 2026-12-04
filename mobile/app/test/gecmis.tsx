@@ -39,7 +39,7 @@ export default function HistoryScreen() {
       {h.isLoading ? (
         <ActivityIndicator color={palette.nar} style={{ marginTop: 60 }} />
       ) : (
-        <ScrollView contentContainerStyle={styles.body}>
+        <ScrollView overScrollMode="never" contentContainerStyle={styles.body}>
           <Card style={{ gap: spacing.lg }}>
             <View style={styles.stats}>
               <View>

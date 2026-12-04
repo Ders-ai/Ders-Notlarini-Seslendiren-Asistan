@@ -40,7 +40,7 @@ export default function DeleteAccountScreen() {
         <BackButton />
       </View>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <ScrollView overScrollMode="never" contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           <IconBox size={56} tone="accent">
             <IconTrash size={26} strokeWidth={1.75} color={palette.nar} />
           </IconBox>

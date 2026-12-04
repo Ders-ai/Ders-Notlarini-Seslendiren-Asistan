@@ -64,7 +64,7 @@ export default function ReviewScreen() {
     <SafeAreaView style={[styles.root, { backgroundColor: colors.background }]}>
       <AdminHeader title="İçerik inceleme" />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <ScrollView overScrollMode="never" contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           <Card style={{ gap: spacing.md }}>
             <View style={[styles.tag, { backgroundColor: colors.border }]}>
               <Text variant="caption">

@@ -78,7 +78,7 @@ function Preparing() {
     { t: 'Konu ağacı oluşturuluyor', s: 'todo' },
   ] as const;
   return (
-    <ScrollView contentContainerStyle={styles.center}>
+    <ScrollView overScrollMode="never" contentContainerStyle={styles.center}>
       <VoiceCloud size={170} mode="calm" />
       <Text variant="h2" align="center">
         Belgen hazırlanıyor
@@ -119,7 +119,7 @@ function Failed({ doc }: { doc: DocumentDetailDto }) {
   const re = useReprocessDocument();
   const { colors } = useTheme();
   return (
-    <ScrollView contentContainerStyle={styles.center}>
+    <ScrollView overScrollMode="never" contentContainerStyle={styles.center}>
       <IconBox size={64} tone="accent">
         <IconAlertCircle size={30} strokeWidth={1.75} color={palette.nar} />
       </IconBox>
@@ -146,7 +146,7 @@ function TopicFlow({ doc }: { doc: DocumentDetailDto }) {
 
   return (
     <>
-      <ScrollView contentContainerStyle={styles.flow}>
+      <ScrollView overScrollMode="never" contentContainerStyle={styles.flow}>
         <View style={styles.flowHead}>
           <Text variant="h1">Konu akışı</Text>
           <Text variant="label" tone="accent">

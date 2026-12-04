@@ -50,7 +50,7 @@ export default function DownloadsScreen() {
           </IconButton>
         ) : null}
       </View>
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView overScrollMode="never" contentContainerStyle={styles.body}>
         <Card style={{ gap: spacing.md }}>
           <View style={styles.storeHead}>
             <IconBox size={44} tone="accent">

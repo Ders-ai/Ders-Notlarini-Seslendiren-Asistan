@@ -65,7 +65,7 @@ export default function EditProfileScreen() {
         </Pressable>
       </View>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <ScrollView overScrollMode="never" contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           <View style={styles.photo}>
             <Avatar name={name || '?'} size={96} />
             <Pressable
