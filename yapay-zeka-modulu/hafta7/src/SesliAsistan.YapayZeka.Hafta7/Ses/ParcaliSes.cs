@@ -10,7 +10,9 @@ namespace SesliAsistan.YapayZeka.Hafta7.Ses;
 
 public enum ParcaDurumu { Bekliyor, Uretiliyor, Hazir, Hata }
 
-public record SesParcasi(int Sira, int KarakterSayisi, ParcaDurumu Durum, string? DepoAnahtari, int Deneme, string? Hata);
+/// <param name="Metin">Parçada okunan metin (Hafta 8: cümle vurgulama ve indirme paketi için).</param>
+public record SesParcasi(int Sira, int KarakterSayisi, ParcaDurumu Durum, string? DepoAnahtari, int Deneme, string? Hata,
+    string Metin = "");
 
 /// <summary>Bir bölümün parçalı ses durumu. Kerim'in /audio/parts uç noktası bunu döndürür.</summary>
 public record ParcaliSesDurumu(string Anahtar, IReadOnlyList<SesParcasi> Parcalar)
@@ -63,6 +65,7 @@ public class ParcaliSesServisi : IParcaliSesServisi
 {
     private readonly Func<ITtsProvider> _tts;
     private readonly IFileStorage _depo;
+    protected IFileStorage Depo => _depo;
     private readonly ParcaliSesOptions _o;
     private readonly ILogger<ParcaliSesServisi> _logger;
     private readonly ConcurrentDictionary<string, Kayit> _kayitlar = new();
@@ -136,7 +139,7 @@ public class ParcaliSesServisi : IParcaliSesServisi
             return new Kayit
             {
                 Anahtar = anahtar, Ses = ses, Hiz = hiz, Metinler = metinler,
-                Parcalar = metinler.Select((m, i) => new SesParcasi(i, m.Length, ParcaDurumu.Bekliyor, null, 0, null)).ToArray()
+                Parcalar = metinler.Select((m, i) => new SesParcasi(i, m.Length, ParcaDurumu.Bekliyor, null, 0, null, m)).ToArray()
             };
         });
 
@@ -212,8 +215,7 @@ public class ParcaliSesServisi : IParcaliSesServisi
             lock (k.Kilit) k.Parcalar[i] = k.Parcalar[i] with { Durum = ParcaDurumu.Uretiliyor, Deneme = deneme };
             try
             {
-                var ssml = SsmlBuilder.BuildSsml(k.Metinler[i], k.Ses, k.Hiz);
-                var ses = await _tts().SynthesizeAsync(ssml, k.Ses, k.Hiz, ct);
+                var ses = await SesUretAsync(k.Anahtar, i, k.Metinler[i], k.Ses, k.Hiz, ct);
                 using var akis = new MemoryStream(ses);
                 var depoAnahtari = await _depo.SaveAsync(akis, $"audio/parts/{k.Anahtar}", SesUzantisi(ses), ct);
                 lock (k.Kilit) k.Parcalar[i] = k.Parcalar[i] with { Durum = ParcaDurumu.Hazir, DepoAnahtari = depoAnahtari, Hata = null };
@@ -235,6 +237,16 @@ public class ParcaliSesServisi : IParcaliSesServisi
                 await Task.Delay(TimeSpan.FromMilliseconds(200 * deneme), CancellationToken.None);
             }
         }
+    }
+
+    /// <summary>
+    /// Bir parçanın sesini üretir. Hafta 8'deki vurgulamalı servis bunu ezerek (override)
+    /// sesle birlikte cümle zamanlamasını da üretir.
+    /// </summary>
+    protected virtual async Task<byte[]> SesUretAsync(string anahtar, int sira, string metin, string ses, decimal hiz, CancellationToken ct)
+    {
+        var ssml = SsmlBuilder.BuildSsml(metin, ses, hiz);
+        return await _tts().SynthesizeAsync(ssml, ses, hiz, ct);
     }
 
     /// <summary>Piper yedeği WAV döndürebileceği için uzantı içerikten belirlenir.</summary>
