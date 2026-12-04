@@ -43,7 +43,7 @@ export default function AdminUsers() {
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: colors.background }]}>
       <AdminHeader title="Kullanıcılar" sub={q.data ? `${active} aktif · ${suspended} askıda` : undefined} />
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={palette.nar} colors={[palette.nar]} />}>
+      <ScrollView overScrollMode="never" contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={palette.nar} colors={[palette.nar]} />}>
         <Input value={term} onChangeText={setTerm} placeholder="Ad veya e-posta ile ara" icon={<IconSearch size={18} color={colors.textSecondary} />} autoCapitalize="none" />
         <View style={styles.chips}>
           <Chip label="Tümü" active={f === 'all'} onPress={() => setF('all')} />

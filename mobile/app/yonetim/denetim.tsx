@@ -31,7 +31,7 @@ export default function AuditScreen() {
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: colors.background }]}>
       <AdminHeader title="Denetim kaydı" sub="Yalnızca görüntülenebilir" />
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={palette.nar} colors={[palette.nar]} />}>
+      <ScrollView overScrollMode="never" contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={palette.nar} colors={[palette.nar]} />}>
         <Input value={term} onChangeText={setTerm} placeholder="Kullanıcı, içerik veya yönetici ara" icon={<IconSearch size={18} color={colors.textSecondary} />} autoCapitalize="none" />
         {q.isLoading ? <ActivityIndicator color={palette.nar} /> : null}
         {list.map((e, i) => {

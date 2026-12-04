@@ -46,7 +46,7 @@ export default function SettingsScreen() {
           Ayarlar
         </Text>
       </View>
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView overScrollMode="never" contentContainerStyle={styles.body}>
         <Section title="DİNLEME">
           <Row icon={IconMicrophone} title="Varsayılan ses" value={VOICES.find((v) => v.id === voiceId)?.name} onPress={() => setVoiceSheet(true)} />
           <Row icon={IconGauge} title="Varsayılan hız" value={`${rate.toLocaleString('tr-TR')}×`} onPress={() => setVoiceSheet(true)} />

@@ -44,7 +44,7 @@ export default function ReportScreen() {
         </Text>
       </View>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <ScrollView overScrollMode="never" contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           <View style={{ gap: 4 }}>
             <Text variant="h1">İçeriği şikâyet et</Text>
             <Text tone="secondary">

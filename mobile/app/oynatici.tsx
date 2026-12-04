@@ -80,7 +80,7 @@ export default function PlayerScreen() {
         </IconButton>
       </View>
 
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView overScrollMode="never" contentContainerStyle={styles.body}>
         <VoiceCloud size={cloud} mode={p.playing ? 'speak' : 'calm'} />
 
         <View style={[styles.pill, { backgroundColor: colors.surface, borderColor: colors.border }]}>
