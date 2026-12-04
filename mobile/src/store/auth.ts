@@ -1,6 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
 import { create } from 'zustand';
-
 import { Alert } from 'react-native';
 
 import { ApiError, authApi } from '@/api/auth';
