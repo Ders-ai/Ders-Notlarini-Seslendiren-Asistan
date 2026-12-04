@@ -12,6 +12,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { SplashView } from '@/components/brand/SplashView';
+import { OfflineBanner } from '@/components/system/OfflineBanner';
 import { useSettingsStore } from '@/store/settings';
 import { useAuthStore } from '@/store/auth';
 import { useTheme } from '@/theme';
@@ -103,6 +104,7 @@ export default function RootLayout() {
             </Stack>
             </View>
           )}
+          {ready ? <OfflineBanner /> : null}
         </QueryClientProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

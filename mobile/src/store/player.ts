@@ -1,13 +1,19 @@
+import { createAudioPlayer, setAudioModeAsync, type AudioPlayer, type AudioStatus } from 'expo-audio';
 import * as Speech from 'expo-speech';
 import { create } from 'zustand';
 
 import { learningApi, VOICES } from '@/api/learning';
 import { estimateSeconds, splitSentences } from '@/lib/sentences';
+import { buildPlan, estimateTiming, partAt, sentenceAt, type AudioPlan } from '@/lib/timing';
 
 /**
- * Ses oynatıcı durumu (3.1). Backend bağlanana kadar cümleleri cihazın Türkçe sesiyle okur (expo-speech);
- * gerçek sürümde Azure TTS dosyası expo-audio ile çalınacak, cümle vurgusu aynı kalacak.
+ * Ses oynatıcı durumu (3.1). İki çalma yolu var:
+ * - "audio": sunucudaki ya da indirilmiş Azure TTS sesi expo-audio ile çalınır; okunan cümle
+ *   Hafta 8 cümle zamanlamasından (startMs) bulunur. Ses parçalıysa parçalar art arda çalınır.
+ * - "speech": ses dosyası yoksa (örnek veri) cümleler cihazın Türkçe sesiyle okunur (expo-speech).
+ * Ekranlar iki yolda da aynı alanları (sentences, index, elapsed) kullanır.
  */
+type Mode = 'audio' | 'speech';
 type PlayerState = {
   docId: string | null;
   sectionId: string | null;
@@ -20,6 +26,9 @@ type PlayerState = {
   voiceId: string;
   highlight: boolean;
   elapsed: number;
+  mode: Mode;
+  totalSec: number;
+  error: string | null;
   load: (docId: string, sectionId: string, title: string, text: string) => void;
   play: () => void;
   pause: () => void;
@@ -33,10 +42,20 @@ type PlayerState = {
 
 let tick: ReturnType<typeof setInterval> | null = null;
 let sinceSave = 0;
+let loadSeq = 0;
+let lastText = '';
+
+// expo-audio durumu (tek oynatıcı yeniden kullanılır)
+let audio: AudioPlayer | null = null;
+let plan: AudioPlan | null = null;
+let partIdx = 0;
+let pendingSeekSec: number | null = null;
+let modeSet = false;
 
 export const usePlayerStore = create<PlayerState>((set, get) => {
   const pitch = () => (get().voiceId === VOICES[1].id ? 0.85 : 1.05);
 
+  // ---------------------------------------------------------------- speech yolu
   const speakCurrent = () => {
     const { sentences, index, rate } = get();
     const s = sentences[index];
@@ -48,27 +67,70 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       pitch: pitch(),
       onDone: () => {
         const st = get();
-        if (!st.playing) return;
+        if (!st.playing || st.mode !== 'speech') return;
         if (st.index < st.sentences.length - 1) {
           set({ index: st.index + 1 });
           speakCurrent();
         } else {
-          set({ playing: false, elapsed: total(st.sentences, st.rate) });
+          set({ playing: false, elapsed: estTotal(st.sentences, st.rate) });
           stopTick();
         }
       },
     });
   };
+  const estTotal = (sentences: string[], rate: number) => sentences.reduce((a, s) => a + estimateSeconds(s, rate), 0);
+  const estAt = (i: number) => get().sentences.slice(0, i).reduce((a, s) => a + estimateSeconds(s, get().rate), 0);
 
-  const total = (sentences: string[], rate: number) => sentences.reduce((a, s) => a + estimateSeconds(s, rate), 0);
-  const elapsedAt = (i: number) => get().sentences.slice(0, i).reduce((a, s) => a + estimateSeconds(s, get().rate), 0);
+  // ---------------------------------------------------------------- audio yolu
+  const onStatus = (st: AudioStatus) => {
+    if (!plan) return;
+    if (st.isLoaded && pendingSeekSec != null) {
+      const sec = pendingSeekSec;
+      pendingSeekSec = null;
+      void audio?.seekTo(sec);
+      if (get().playing) audio?.play();
+      return;
+    }
+    const globalMs = (plan.partOffsets[partIdx] ?? 0) + st.currentTime * 1000;
+    const i = sentenceAt(plan.starts, globalMs);
+    if (i !== get().index || Math.abs(get().elapsed - globalMs / 1000) > 0.4) set({ index: i, elapsed: globalMs / 1000 });
+    if (st.didJustFinish) {
+      if (partIdx < plan.parts.length - 1) loadPart(partIdx + 1, 0);
+      else {
+        set({ playing: false, elapsed: plan.totalMs / 1000 });
+        stopTick();
+      }
+    }
+  };
 
+  const loadPart = (i: number, startSec: number) => {
+    if (!plan) return;
+    partIdx = i;
+    const source = { uri: plan.parts[i]!.uri };
+    if (!audio) {
+      audio = createAudioPlayer(source, { updateInterval: 200 });
+      audio.addListener('playbackStatusUpdate', onStatus);
+    } else audio.replace(source);
+    audio.setPlaybackRate(get().rate);
+    pendingSeekSec = startSec;
+  };
+
+  const seekMs = (ms: number) => {
+    if (!plan) return;
+    const p = partAt(plan.partOffsets, ms);
+    const local = (ms - (plan.partOffsets[p] ?? 0)) / 1000;
+    if (p !== partIdx) loadPart(p, local);
+    else void audio?.seekTo(local);
+    set({ index: sentenceAt(plan.starts, ms), elapsed: ms / 1000 });
+  };
+
+  // ---------------------------------------------------------------- ortak
   const startTick = () => {
     stopTick();
     tick = setInterval(() => {
       const st = get();
-      const cap = elapsedAt(st.index + 1);
-      set({ elapsed: Math.min(cap, st.elapsed + 1) });
+      // Ses dosyasında konum oynatıcıdan gelir; cihaz sesinde saniye saniye ilerletilir.
+      if (st.mode === 'speech') set({ elapsed: Math.min(estAt(st.index + 1), st.elapsed + 1) });
       // Dinleme konumu her 10 sn'de kaydedilir (FG-3).
       if (++sinceSave >= 10 && st.docId && st.sectionId) {
         sinceSave = 0;
@@ -79,6 +141,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
   const stopTick = () => {
     if (tick) clearInterval(tick);
     tick = null;
+  };
+  const silence = () => {
+    Speech.stop();
+    audio?.pause();
   };
 
   return {
@@ -93,59 +159,113 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     voiceId: VOICES[0].id,
     highlight: true,
     elapsed: 0,
+    mode: 'speech',
+    totalSec: 0,
+    error: null,
 
     load(docId, sectionId, title, text) {
-      Speech.stop();
+      silence();
       stopTick();
-      set({ docId, sectionId, title, sentences: splitSentences(text), index: 0, elapsed: 0, playing: false, preparing: true });
-      // 3.2 · İlk ses parçası hazırlanıyor (gerçekte ~3 sn).
-      setTimeout(() => {
-        set({ preparing: false });
+      const seq = ++loadSeq;
+      lastText = text;
+      set({ docId, sectionId, title, sentences: splitSentences(text), index: 0, elapsed: 0, playing: false, preparing: true, error: null });
+      if (!modeSet) {
+        modeSet = true;
+        void setAudioModeAsync({ playsInSilentMode: true }).catch(() => undefined);
+      }
+      // 3.2 · İlk ses parçası hazırlanıyor.
+      (async () => {
+        const started = Date.now();
+        let p: AudioPlan | null = null;
+        try {
+          p = await learningApi.audioPlan(docId, sectionId, get().voiceId, get().rate);
+        } catch {
+          p = null; // Ses alınamazsa cihaz sesine düş; dinleme kesilmesin.
+        }
+        if (seq !== loadSeq) return;
+        // Zamanlamasız ses geldiyse cümleleri süreye göre tahmini dağıt.
+        if (p && p.sentences.length === 0) {
+          p = buildPlan(p.parts.map((x, k) => (k === 0 ? { ...x, timing: estimateTiming(splitSentences(text), x.durationMs) } : x)));
+        }
+        await new Promise((r) => setTimeout(r, Math.max(0, 900 - (Date.now() - started))));
+        if (seq !== loadSeq) return;
+        plan = p;
+        if (p) {
+          set({ mode: 'audio', sentences: p.sentences, totalSec: p.totalMs / 1000, preparing: false });
+          loadPart(0, 0);
+        } else {
+          set({ mode: 'speech', totalSec: estTotal(get().sentences, get().rate), preparing: false });
+        }
         get().play();
-      }, 1800);
+      })();
     },
     play() {
-      if (get().preparing || get().sentences.length === 0) return;
-      if (get().index >= get().sentences.length - 1 && get().elapsed >= total(get().sentences, get().rate)) set({ index: 0, elapsed: 0 });
+      const st = get();
+      if (st.preparing || st.sentences.length === 0) return;
+      const total = st.mode === 'audio' ? st.totalSec : estTotal(st.sentences, st.rate);
+      if (st.index >= st.sentences.length - 1 && st.elapsed >= total - 0.3) {
+        set({ index: 0, elapsed: 0 });
+        if (st.mode === 'audio') seekMs(0);
+      }
       set({ playing: true });
-      speakCurrent();
+      if (get().mode === 'audio') {
+        if (pendingSeekSec == null) audio?.play();
+      } else speakCurrent();
       startTick();
     },
     pause() {
-      Speech.stop();
+      silence();
       stopTick();
       set({ playing: false });
       const st = get();
       if (st.docId && st.sectionId) learningApi.saveProgress(st.docId, st.sectionId, st.elapsed);
     },
     toggle() {
-      if (get().playing) {
-        get().pause();
-      } else {
-        get().play();
-      }
+      if (get().playing) get().pause();
+      else get().play();
     },
     seekSentence(delta) {
       const st = get();
       const i = Math.max(0, Math.min(st.sentences.length - 1, st.index + delta));
-      set({ index: i, elapsed: elapsedAt(i) });
+      if (st.mode === 'audio' && plan) return seekMs(plan.starts[i] ?? 0);
+      set({ index: i, elapsed: estAt(i) });
       if (st.playing) speakCurrent();
     },
     setRate(rate) {
-      set({ rate, elapsed: elapsedAt(get().index) });
-      if (get().playing) speakCurrent();
+      set({ rate });
+      if (get().mode === 'audio') audio?.setPlaybackRate(rate);
+      else {
+        set({ elapsed: estAt(get().index) });
+        if (get().playing) speakCurrent();
+      }
     },
     setVoice(voiceId) {
+      const st = get();
       set({ voiceId });
-      if (get().playing) speakCurrent();
+      if (st.mode === 'speech') {
+        if (st.playing) speakCurrent();
+        return;
+      }
+      // Farklı ses = farklı ses dosyası: aynı cümleden devam etmek için yeniden yükle.
+      if (st.docId && st.sectionId) {
+        const keep = st.index;
+        get().load(st.docId, st.sectionId, st.title, lastText);
+        const wait = setInterval(() => {
+          if (!get().preparing) {
+            clearInterval(wait);
+            if (get().mode === 'audio' && plan) seekMs(plan.starts[keep] ?? 0);
+          }
+        }, 200);
+      }
     },
     setHighlight: (highlight) => set({ highlight }),
     stop() {
-      Speech.stop();
+      silence();
       stopTick();
       set({ playing: false });
     },
   };
 });
 
-export const playerTotal = (s: PlayerState) => s.sentences.reduce((a, x) => a + estimateSeconds(x, s.rate), 0);
+/** Toplam süre (sn): ses dosyasında gerçek süre, cihaz sesinde tahmin. */
+export const playerTotal = (s: PlayerState) => (s.mode === 'audio' ? s.totalSec : s.sentences.reduce((a, x) => a + estimateSeconds(x, s.rate), 0));
