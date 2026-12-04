@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 
 import { studyApi } from '@/api/study';
+import { usersApi } from '@/api/users';
 
 import { Card, IconBox, Sheet, Text } from '@/components/ui';
 import { palette, radius, spacing, useTheme } from '@/theme';
@@ -51,7 +52,24 @@ export function SectionActionsSheet({ section, docId, docTitle, onClose }: { sec
     }
   };
 
-  const soon = (what: string, part: string) => () => Alert.alert(what, `Bu özellik ${part} ile gelecek.`);
+  const download = async () => {
+    if (!section) return;
+    setBusy('download');
+    try {
+      await usersApi.addDownload(section.title, subject);
+      qc.invalidateQueries({ queryKey: ['downloads'] });
+      onClose();
+      Alert.alert('İndiriliyor', 'Ses indirilince Ayarlar › İndirilen sesler bölümünden internetsiz dinleyebilirsin.', [
+        { text: 'Tamam' },
+        { text: 'İndirilenleri aç', onPress: () => router.push('/indirilenler') },
+      ]);
+    } catch (e) {
+      Alert.alert('İndirilemedi', e instanceof Error ? e.message : '');
+    } finally {
+      setBusy(null);
+    }
+  };
+
 
   const rows: { icon: Icon; title: string; sub: string; onPress: () => void; badge?: string; accent?: boolean; key?: string }[] = [
     {
@@ -77,7 +95,7 @@ export function SectionActionsSheet({ section, docId, docTitle, onClose }: { sec
     },
     { icon: IconStack2, title: 'Bilgi kartı oluştur', sub: 'Kilit kavramlardan 5–20 kart', onPress: createDeck, key: 'deck' },
     { icon: IconTarget, title: 'Test oluştur', sub: 'Çoktan seçmeli sorular', onPress: createQuiz, key: 'quiz' },
-    { icon: IconDownload, title: 'Sesi indir', sub: 'İnternetsiz dinlemek için', onPress: soon('Çevrimdışı dinleme', '8. hafta'), badge: '8. hafta' },
+    { icon: IconDownload, title: 'Sesi indir', sub: 'İnternetsiz dinlemek için', onPress: download, key: 'download' },
   ];
 
   return (

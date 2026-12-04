@@ -76,6 +76,11 @@ const mock = {
     await wait(200);
     downloads = downloads.filter((d) => d.id !== id);
   },
+  async addDownload(title: string, subject: string) {
+    await wait(300);
+    if (downloads.some((d) => d.title === title)) throw new Error('Bu bölüm zaten indirildi.');
+    downloads = [...downloads, { id: Math.random().toString(36).slice(2, 10), title, subject, minutes: 6, sizeMb: 7, progress: 0 }];
+  },
   async removeAllDownloads() {
     await wait(300);
     downloads = downloads.filter((d) => d.progress != null);
