@@ -24,7 +24,7 @@ export default function ReportQueue() {
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: colors.background }]}>
       <AdminHeader title="Şikâyet kuyruğu" sub="Şikâyet sayısına göre" />
-      <ScrollView contentContainerStyle={styles.body} refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={palette.nar} colors={[palette.nar]} />}>
+      <ScrollView overScrollMode="never" contentContainerStyle={styles.body} refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={palette.nar} colors={[palette.nar]} />}>
         <View style={styles.chips}>
           <Chip label={`Açık · ${count('open')}`} active={tab === 'open'} onPress={() => setTab('open')} />
           <Chip label={`İncelemede${count('review') ? ` · ${count('review')}` : ''}`} active={tab === 'review'} onPress={() => setTab('review')} />

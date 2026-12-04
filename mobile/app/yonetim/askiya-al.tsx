@@ -55,7 +55,7 @@ export default function SuspendScreen() {
     <SafeAreaView style={[styles.root, { backgroundColor: colors.background }]}>
       <AdminHeader title={d.suspended ? 'Askıyı kaldır' : 'Askıya al'} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <ScrollView overScrollMode="never" contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           <Card style={styles.user}>
             <Avatar name={d.fullName} size={48} />
             <View style={{ flex: 1 }}>

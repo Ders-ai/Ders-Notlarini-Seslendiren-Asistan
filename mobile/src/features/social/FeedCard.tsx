@@ -1,5 +1,5 @@
 import { IconDots, IconFileText, IconHeadphones, IconPlus, IconStack2, IconTarget } from '@tabler/icons-react-native';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { contentLabel, type FeedItemDto } from '@/api/social';
@@ -7,10 +7,10 @@ import { Avatar, Card, IconBox, Text } from '@/components/ui';
 import { timeAgo } from '@/lib/time';
 import { palette, radius, spacing, useTheme } from '@/theme';
 
-type Props = { item: FeedItemDto; onListen: () => void; onAdd: () => Promise<void>; onMore: () => void };
+type Props = { item: FeedItemDto; onListen: (item: FeedItemDto) => void; onAdd: (item: FeedItemDto) => Promise<void>; onMore: (item: FeedItemDto) => void };
 
 /** 5.2 · Akış kartı. "Kütüphaneme ekle" içeriğin bir kopyasını kullanıcının kitaplığına ekler. */
-export function FeedCard({ item, onListen, onAdd, onMore }: Props) {
+export const FeedCard = memo(function FeedCard({ item, onListen, onAdd, onMore }: Props) {
   const { colors } = useTheme();
   const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle');
   const Icon = item.contentType === 1 ? IconFileText : item.contentType === 2 ? IconStack2 : IconTarget;
@@ -29,7 +29,7 @@ export function FeedCard({ item, onListen, onAdd, onMore }: Props) {
             {timeAgo(item.createdAt, true)} · {contentLabel(item.contentType)}
           </Text>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Diğer seçenekler" hitSlop={10} onPress={onMore} style={styles.more}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Diğer seçenekler" hitSlop={10} onPress={() => onMore(item)} style={styles.more}>
           <IconDots size={20} color={colors.textSecondary} />
         </Pressable>
       </View>
@@ -49,9 +49,11 @@ export function FeedCard({ item, onListen, onAdd, onMore }: Props) {
       </View>
 
       <View style={styles.actions}>
-        <Pressable accessibilityRole="button" onPress={onListen} style={[styles.action, { borderColor: colors.border }]}>
+        <Pressable accessibilityRole="button" onPress={() => onListen(item)} style={[styles.action, { borderColor: colors.border }]}>
           <IconHeadphones size={18} strokeWidth={1.75} color={colors.text} />
-          <Text variant="label">Dinle</Text>
+          <Text variant="label" numberOfLines={1}>
+            Dinle
+          </Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -60,7 +62,7 @@ export function FeedCard({ item, onListen, onAdd, onMore }: Props) {
           onPress={async () => {
             setState('busy');
             try {
-              await onAdd();
+              await onAdd(item);
               setState('done');
             } catch {
               setState('idle');
@@ -73,8 +75,8 @@ export function FeedCard({ item, onListen, onAdd, onMore }: Props) {
           ) : (
             <>
               {state === 'idle' ? <IconPlus size={18} strokeWidth={2} color={colors.onPrimary} /> : null}
-              <Text variant="label" style={{ color: state === 'done' ? colors.text : colors.onPrimary }}>
-                {state === 'done' ? 'Kitaplığında' : 'Kütüphaneme ekle'}
+              <Text variant="label" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={{ flexShrink: 1, color: state === 'done' ? colors.text : colors.onPrimary }}>
+                {state === 'done' ? 'Kitaplığında' : 'Kitaplığa ekle'}
               </Text>
             </>
           )}
@@ -82,12 +84,12 @@ export function FeedCard({ item, onListen, onAdd, onMore }: Props) {
       </View>
     </Card>
   );
-}
+});
 
 const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   more: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   content: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.input },
   actions: { flexDirection: 'row', gap: spacing.sm },
-  action: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, height: 46, borderRadius: radius.button, borderWidth: 1 },
+  action: { flex: 1, paddingHorizontal: spacing.sm, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, height: 46, borderRadius: radius.button, borderWidth: 1 },
 });

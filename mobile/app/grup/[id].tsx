@@ -76,7 +76,7 @@ export default function GroupScreen() {
           <IconChevronLeft size={22} strokeWidth={1.75} color={colors.text} />
         </IconButton>
       </View>
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView overScrollMode="never" contentContainerStyle={styles.body}>
         <View style={{ gap: 4 }}>
           <Text variant="h1">{d.name}</Text>
           <Text tone="secondary">

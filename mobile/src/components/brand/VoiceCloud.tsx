@@ -1,5 +1,7 @@
 import { Canvas, createPicture, Picture, Skia } from '@shopify/react-native-skia';
+import { useIsFocused } from 'expo-router';
 import { useEffect, useMemo } from 'react';
+import { AppState } from 'react-native';
 import { useDerivedValue, useFrameCallback, useSharedValue, type SharedValue } from 'react-native-reanimated';
 
 import { palette } from '@/theme';
@@ -47,9 +49,18 @@ export function VoiceCloud({ size = 200, dots = 260, dark = false, mode = 'calm'
     speaking.value = mode === 'speak' ? 1 : 0;
   }, [mode, speaking]);
 
-  useFrameCallback((f) => {
+  const frame = useFrameCallback((f) => {
     time.value += (f.timeSincePreviousFrame ?? 16) / 1000;
   });
+
+  // Ekran görünmüyorken (başka sekme / üstte başka sayfa / uygulama arka planda) animasyon durur;
+  // böylece diğer ekranlardaki kaydırma için kare kaybı olmaz.
+  const focused = useIsFocused();
+  useEffect(() => {
+    frame.setActive(focused && AppState.currentState === 'active');
+    const sub = AppState.addEventListener('change', (st) => frame.setActive(focused && st === 'active'));
+    return () => sub.remove();
+  }, [focused, frame]);
 
   const picture = useDerivedValue(() => {
     const t = time.value;

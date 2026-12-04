@@ -61,12 +61,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.sm,
     shadowColor: '#382B29',
     shadowOpacity: 0.12,
     shadowRadius: 20,
     shadowOffset: { width: 0, height: 8 },
     elevation: 8,
   },
-  item: { width: 60, height: minTouch, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  // Dar ekranlarda (320 dp) taşmasın diye sabit genişlik yerine esnek: en fazla 60, en az 44 (dokunma alanı).
+  item: { flex: 1, maxWidth: 60, minWidth: minTouch, height: minTouch, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
 });

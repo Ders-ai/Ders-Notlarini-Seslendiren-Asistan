@@ -28,7 +28,7 @@ export default function NotificationSettingsScreen() {
           Bildirim ayarları
         </Text>
       </View>
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView overScrollMode="never" contentContainerStyle={styles.body}>
         <Text tone="secondary">Hangi durumlarda bildirim almak istediğini seç.</Text>
         <Section title="SOSYAL">
           <Row icon={IconUserPlus} title="Arkadaşlık istekleri" right={<T k="friendRequests" label="Arkadaşlık istekleri" />} />

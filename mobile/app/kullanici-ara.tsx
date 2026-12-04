@@ -54,7 +54,7 @@ export default function UserSearchScreen() {
           Arkadaş ekle
         </Text>
       </View>
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <ScrollView overScrollMode="never" contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <Input
           value={q}
           onChangeText={setQ}
