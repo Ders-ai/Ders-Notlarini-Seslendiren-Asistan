@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 
+import { offlineStore, type OfflineManifest } from '@/lib/offline';
+import { usePlayerStore } from '@/store/player';
 import type { UserDto } from '@/types/api';
 import { api } from './client';
 import { apiConfig } from './config';
@@ -76,7 +78,7 @@ const mock = {
     await wait(200);
     downloads = downloads.filter((d) => d.id !== id);
   },
-  async addDownload(title: string, subject: string) {
+  async addDownload({ title, subject }: { docId: string; sectionId: string; title: string; subject: string }) {
     await wait(300);
     if (downloads.some((d) => d.title === title)) throw new Error('Bu bölüm zaten indirildi.');
     downloads = [...downloads, { id: Math.random().toString(36).slice(2, 10), title, subject, minutes: 6, sizeMb: 7, progress: 0 }];
@@ -97,6 +99,40 @@ const real = {
   // Backend şu an şifre istemiyor; şifre doğrulaması eklendiğinde gövdeye eklenecek.
   deleteAccount: async (_password: string) => void (await api.delete('/users/me')),
   updateShare: async (shareId: string, privacy: PrivacyLevel) => void (await api.put(`/shares/${shareId}`, { privacy, groupId: null })),
+
+  // ---- Çevrimdışı dinleme: gerçek dosyalar (expo-file-system), indirme paketi sunucudan.
+  async downloads(): Promise<DownloadItem[]> {
+    const done = (await offlineStore.list()).map((e) => ({ id: e.sectionId, title: e.title, subject: e.subject, minutes: e.minutes, sizeMb: Math.round(e.sizeBytes / 1_048_576) }));
+    const busy = [...inProgress.values()].filter((d) => !done.some((x) => x.id === d.id));
+    return [...done, ...busy];
+  },
+  async addDownload({ docId, sectionId, title, subject }: { docId: string; sectionId: string; title: string; subject: string }) {
+    if (inProgress.has(sectionId) || (await offlineStore.list()).some((e) => e.sectionId === sectionId)) throw new Error('Bu bölüm zaten indirildi.');
+    const voice = usePlayerStore.getState().voiceId;
+    const { data: manifest } = await api.get<OfflineManifest>(`/documents/${docId}/sections/${sectionId}/audio/download`, { params: { voice } });
+    const toAbs = (u: string) => (/^https?:/.test(u) ? u : `${apiConfig.baseUrl}${u.startsWith('/') ? '' : '/'}${u}`);
+    manifest.parts = manifest.parts.map((p) => ({ ...p, url: toAbs(p.url) }));
+    inProgress.set(sectionId, { id: sectionId, title, subject, minutes: manifest.minutes, sizeMb: Math.round(manifest.sizeMb), progress: 0 });
+    // İndirme arka planda sürer; liste ilerlemeyi 1,5 sn'de bir yeniler.
+    void offlineStore
+      .download({ docId, sectionId, title, subject }, manifest, (p) => {
+        const cur = inProgress.get(sectionId);
+        if (cur) inProgress.set(sectionId, { ...cur, progress: p });
+      })
+      .catch((e) => (lastDownloadError = e instanceof Error ? e.message : 'İndirme başarısız.'))
+      .finally(() => inProgress.delete(sectionId));
+  },
+  removeDownload: async (id: string) => offlineStore.remove(id),
+  removeAllDownloads: async () => offlineStore.removeAll(),
+};
+
+const inProgress = new Map<string, DownloadItem>();
+let lastDownloadError: string | null = null;
+/** Arka planda biten indirmenin hatası (ekran bir kez gösterir). */
+export const takeDownloadError = () => {
+  const e = lastDownloadError;
+  lastDownloadError = null;
+  return e;
 };
 
 export const usersApi = apiConfig.useMock ? mock : real;
