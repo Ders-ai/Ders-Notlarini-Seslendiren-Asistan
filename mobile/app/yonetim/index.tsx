@@ -60,7 +60,7 @@ export default function AdminHome() {
           </View>
         }
       />
-      <ScrollView contentContainerStyle={styles.body} refreshControl={<RefreshControl refreshing={s.isRefetching} onRefresh={() => void s.refetch()} tintColor={palette.nar} colors={[palette.nar]} />}>
+      <ScrollView overScrollMode="never" contentContainerStyle={styles.body} refreshControl={<RefreshControl refreshing={s.isRefetching} onRefresh={() => void s.refetch()} tintColor={palette.nar} colors={[palette.nar]} />}>
         <View style={styles.grid}>
           <Tile icon={IconUsers} n={d?.activeUsers7Days} label="Aktif kullanıcı" />
           <Tile icon={IconFileText} n={d?.totalDocuments} label="Yüklenen belge" />

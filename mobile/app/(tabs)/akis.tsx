@@ -2,8 +2,8 @@ import { IconBell } from '@tabler/icons-react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Speech from 'expo-speech';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, ActionSheetIOS, Alert, FlatList, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, ActionSheetIOS, Alert, FlatList, Platform, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { mockSectionText } from '@/api/mockContent';
@@ -33,25 +33,42 @@ export default function FeedScreen() {
 
   useEffect(() => () => void Speech.stop(), []);
 
-  const listen = (it: FeedItemDto) => {
+  const add = useCallback(
+    async (item: FeedItemDto) => {
+      try {
+        const r = await socialApi.copy(item.shareId);
+        qc.invalidateQueries({ queryKey: [item.contentType === 2 ? 'decks' : item.contentType === 3 ? 'quizzes' : 'documents'] });
+        Alert.alert('Eklendi', r.message);
+      } catch (e) {
+        Alert.alert('Eklenemedi', e instanceof Error ? e.message : '');
+        throw e;
+      }
+    },
+    [qc],
+  );
+
+  const listen = useCallback((it: FeedItemDto) => {
     Speech.stop();
     if (speaking === it.shareId) return setSpeaking(null);
     setSpeaking(it.shareId);
     Speech.speak(`${it.title}. ${mockSectionText(it.title)}`, { language: 'tr-TR', rate, onDone: () => setSpeaking(null), onStopped: () => setSpeaking(null) });
-  };
+  }, [speaking, rate]);
 
-  const more = (it: FeedItemDto) => {
+  const more = useCallback((it: FeedItemDto) => {
     const report = () => router.push({ pathname: '/sikayet', params: { shareId: it.shareId, title: it.title, owner: it.owner.displayName } });
     if (Platform.OS === 'ios')
       ActionSheetIOS.showActionSheetWithOptions({ options: ['İçeriği şikâyet et', 'Vazgeç'], destructiveButtonIndex: 0, cancelButtonIndex: 1 }, (i) => i === 0 && report());
     else Alert.alert(it.title, undefined, [{ text: 'İçeriği şikâyet et', style: 'destructive', onPress: report }, { text: 'Vazgeç', style: 'cancel' }]);
-  };
+  }, []);
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={[styles.root, { backgroundColor: colors.background }]}>
-      <FlatList
+      <FlatList overScrollMode="never"
         data={items}
         keyExtractor={(i) => i.shareId}
+        initialNumToRender={4}
+        maxToRenderPerBatch={4}
+        windowSize={7}
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={feed.isRefetching && !feed.isFetchingNextPage} onRefresh={() => void feed.refetch()} tintColor={palette.nar} colors={[palette.nar]} />}
         onEndReachedThreshold={0.4}
@@ -74,11 +91,12 @@ export default function FeedScreen() {
                 ) : null}
               </Pressable>
             </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+            {/* Dar ekranda yan yana sığmazsa alt satıra geçer; hiçbir filtre ekran dışında kalmaz. */}
+            <View style={styles.chips}>
               {FILTERS.map((f) => (
                 <Chip key={f.key} label={f.label} active={filter === f.key} onPress={() => setFilter(f.key)} />
               ))}
-            </ScrollView>
+            </View>
             {feed.isLoading ? <ActivityIndicator color={palette.nar} style={{ marginTop: spacing.xl }} /> : null}
             {feed.isError ? (
               <Card>
@@ -88,23 +106,7 @@ export default function FeedScreen() {
           </View>
         }
         ItemSeparatorComponent={() => <View style={{ height: spacing.md }} />}
-        renderItem={({ item }) => (
-          <FeedCard
-            item={item}
-            onListen={() => listen(item)}
-            onMore={() => more(item)}
-            onAdd={async () => {
-              try {
-                const r = await socialApi.copy(item.shareId);
-                qc.invalidateQueries({ queryKey: [item.contentType === 2 ? 'decks' : item.contentType === 3 ? 'quizzes' : 'documents'] });
-                Alert.alert('Eklendi', r.message);
-              } catch (e) {
-                Alert.alert('Eklenemedi', e instanceof Error ? e.message : '');
-                throw e;
-              }
-            }}
-          />
-        )}
+        renderItem={({ item }) => <FeedCard item={item} onListen={listen} onMore={more} onAdd={add} />}
         ListEmptyComponent={
           !feed.isLoading && !feed.isError ? (
             <Card>
@@ -128,5 +130,5 @@ const styles = StyleSheet.create({
   bell: { width: 48, height: 48, borderRadius: 24, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', top: -2, right: -2, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: palette.nar, alignItems: 'center', justifyContent: 'center' },
   badgeText: { fontFamily: fonts.bold, fontSize: 11, color: palette.beyaz },
-  chips: { gap: spacing.sm },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
 });

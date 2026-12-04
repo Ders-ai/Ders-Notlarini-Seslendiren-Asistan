@@ -2,7 +2,7 @@
   "expo": {
     "name": "DersAI",
     "slug": "ders-ai",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -12,14 +12,18 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#F5F1EF",
+        "backgroundColor": "#382B29",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.dersai.app",
-      "versionCode": 1
+      "versionCode": 1,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -49,6 +53,7 @@
     "scheme": "dersai",
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "description": "Ders notlarını seslendiren, özetleyen ve bilgi kartı/test üreten öğrenme asistanı."
   }
 }

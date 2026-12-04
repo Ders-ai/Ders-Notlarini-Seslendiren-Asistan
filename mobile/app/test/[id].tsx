@@ -78,7 +78,7 @@ function Preparing({ title }: { title: string }) {
   return (
     <>
       <Header title="Test oluştur" sub={title} />
-      <ScrollView contentContainerStyle={styles.center}>
+      <ScrollView overScrollMode="never" contentContainerStyle={styles.center}>
         <VoiceCloud size={160} mode="calm" />
         <Text variant="h2" align="center">
           Sorular hazırlanıyor
@@ -150,7 +150,7 @@ function Questions({ quiz, onDone }: { quiz: QuizDetailDto; onDone: (r: QuizAtte
           <View key={x.id} style={[styles.seg, { backgroundColor: k < i ? colors.primary : k === i ? palette.nar : colors.border }]} />
         ))}
       </View>
-      <ScrollView contentContainerStyle={styles.qBody}>
+      <ScrollView overScrollMode="never" contentContainerStyle={styles.qBody}>
         <View style={styles.qTop}>
           <Text variant="overline" tone="secondary">
             SORU {i + 1}
@@ -237,7 +237,7 @@ function Result({ quiz, result, onRetry }: { quiz: QuizDetailDto; result: QuizAt
           </IconButton>
         }
       />
-      <ScrollView contentContainerStyle={styles.resBody}>
+      <ScrollView overScrollMode="never" contentContainerStyle={styles.resBody}>
         <Ring score={result.score} />
         <Text variant="bodyStrong" align="center">
           {result.totalCount} sorudan {result.correctCount} doğru
