@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>SesliAsistan.YapayZeka.Hafta8</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Azure Speech SDK: ücretsiz F0 anahtarıyla çalışır, kelime sınırı (word boundary) zamanlarını verir -->
+    <PackageReference Include="Microsoft.CognitiveServices.Speech" Version="1.53.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\hafta7\src\SesliAsistan.YapayZeka.Hafta7\SesliAsistan.YapayZeka.Hafta7.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="SesliAsistan.YapayZeka.Hafta8.Tests" />
+  </ItemGroup>
+</Project>
