@@ -69,7 +69,6 @@ export default function FeedScreen() {
         initialNumToRender={4}
         maxToRenderPerBatch={4}
         windowSize={7}
-        removeClippedSubviews
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={feed.isRefetching && !feed.isFetchingNextPage} onRefresh={() => void feed.refetch()} tintColor={palette.nar} colors={[palette.nar]} />}
         onEndReachedThreshold={0.4}
