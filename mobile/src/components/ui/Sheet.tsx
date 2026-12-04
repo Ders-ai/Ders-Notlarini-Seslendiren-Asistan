@@ -33,9 +33,11 @@ export function Sheet({ visible, onClose, children }: { visible: boolean; onClos
 const styles = StyleSheet.create({
   sheet: {
     position: 'absolute',
-    left: 0,
-    right: 0,
     bottom: 0,
+    // Tablette tam genişlik yerine ortada (en fazla 640 dp).
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
     borderTopLeftRadius: radius.sheet,
     borderTopRightRadius: radius.sheet,
     paddingHorizontal: spacing.xl,

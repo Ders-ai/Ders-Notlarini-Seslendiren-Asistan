@@ -1,4 +1,4 @@
-import { Text as RNText, type TextProps as RNTextProps } from 'react-native';
+import { Text as RNText, useWindowDimensions, type TextProps as RNTextProps } from 'react-native';
 
 import { useSettingsStore } from '@/store/settings';
 import { typography, useTheme, type TypographyVariant } from '@/theme';
@@ -12,7 +12,10 @@ export type TextProps = RNTextProps & {
 /** Uygulamadaki tüm metinler. Ayarlardaki "Yazı boyutu" (6.2) burada uygulanır; sistem yazı boyutu da ayrıca geçerlidir. */
 export function Text({ variant = 'body', tone = 'default', align, style, ...rest }: TextProps) {
   const { colors } = useTheme();
-  const scale = useSettingsStore((s) => s.fontScale);
+  const userScale = useSettingsStore((s) => s.fontScale);
+  // 360 dp'den dar telefonlarda başlıklar satıra sığsın diye yazılar biraz küçülür.
+  const { width } = useWindowDimensions();
+  const scale = userScale * (width < 360 ? 0.9 : 1);
   const color =
     tone === 'secondary' ? colors.textSecondary : tone === 'accent' ? colors.accent : tone === 'inverse' ? colors.onPrimary : colors.text;
   const base = typography[variant] as { fontSize: number; lineHeight: number };

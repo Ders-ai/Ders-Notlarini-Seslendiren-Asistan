@@ -7,6 +7,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect, useState } from 'react';
+import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -57,13 +58,15 @@ export default function RootLayout() {
   const signedIn = status === 'signedIn';
 
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.background }}>
       <SafeAreaProvider>
         <QueryClientProvider client={queryClient}>
           <StatusBar style={dark ? 'light' : 'dark'} />
           {!ready ? (
             <SplashView />
           ) : (
+            // Tablette ekranlar ortada, okunabilir genişlikte kalır (720 dp). Telefonda etkisi yok.
+            <View style={{ flex: 1, width: '100%', maxWidth: 720, alignSelf: 'center' }}>
             <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background }, animation: 'slide_from_right' }}>
               <Stack.Protected guard={signedIn && adminMode}>
                 <Stack.Screen name="yonetim/index" options={{ animation: 'fade' }} />
@@ -98,6 +101,7 @@ export default function RootLayout() {
                 <Stack.Screen name="(auth)" />
               </Stack.Protected>
             </Stack>
+            </View>
           )}
         </QueryClientProvider>
       </SafeAreaProvider>
