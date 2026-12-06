@@ -53,6 +53,13 @@ public static class BusinessServiceRegistration
         services.AddScoped<ISummaryService, SummaryService>();
         services.AddScoped<IFlashcardService, FlashcardService>();
         services.AddScoped<IQuizService, QuizService>();
+        services.AddScoped<IFriendshipService, FriendshipService>();
+        services.AddScoped<IShareAccessHandler, ShareAccessHandler>();
+        services.AddScoped<IShareService, ShareService>();
+        services.AddScoped<IFeedService, FeedService>();
+        services.AddScoped<IStudyGroupService, StudyGroupService>();
+        services.AddScoped<INotificationService, NotificationService>();
+        services.AddScoped<IModerationService, ModerationService>();
         return services;
     }
 }
