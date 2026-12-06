@@ -9,8 +9,8 @@ C# / .NET 9 Web API, N-Tier (katmanlı) mimari, PostgreSQL 16, Redis, SignalR.
 | `SesliAsistan.Entities` | Varlık (entity) sınıfları ve enum'lar (19 tablo) — hiçbir katmana bağımlı değil |
 | `SesliAsistan.DataAccess` | EF Core `AppDbContext`, Fluent API konfigürasyonları, repository'ler, Unit of Work |
 | `SesliAsistan.Business` | İş kuralları, DTO'lar, doğrulama (FluentValidation), JWT/BCrypt, metin çıkarma (PdfPig, OpenXML), NLP (TextRank, KeyTermExtractor), TTS ve GenAI |
-| `SesliAsistan.API` | Controller'lar (51+ uç nokta), SignalR hub (`/hubs/notifications`), kimlik doğrulama, RBAC, Rate Limiting, Swagger |
-| `SesliAsistan.Tests` | xUnit birim testleri (114 senaryo) |
+| `SesliAsistan.API` | Controller'lar (56 uç nokta), SignalR hub (`/hubs/notifications`), arka plan işleyicileri (belge işleme, test üretimi), kimlik doğrulama, RBAC, Rate Limiting, Swagger |
+| `SesliAsistan.Tests` | xUnit birim testleri (145 senaryo) |
 
 Bağımlılık yönü: `API → Business → DataAccess → Entities`
 
@@ -21,8 +21,11 @@ docker compose up -d                       # PostgreSQL + Redis
 dotnet tool install --global dotnet-ef     # bir kez
 dotnet ef database update -p src/SesliAsistan.DataAccess -s src/SesliAsistan.API
 dotnet run --project src/SesliAsistan.API  # Swagger: https://localhost:7180/swagger
-dotnet test                                # 114 birim testi çalıştırır
+dotnet test                                # 145 birim testi çalıştırır
 ```
+
+Migration'lar depoda hazırdır; yeni migration oluşturmaya gerek yoktur. Geliştirme ortamında (`Development`)
+API açılırken bekleyen migration'lar otomatik uygulanır, `dotnet ef database update` adımı isteğe bağlıdır.
 
 Redis kullanmak için `appsettings.json` → `ConnectionStrings:Redis` alanına `localhost:6379` yazın;
 boş bırakılırsa bellek içi önbellek kullanılır.
@@ -33,7 +36,22 @@ sahte (mock) sorular üretilir; geliştirmede anahtar `dotnet user-secrets set "
 Üretim ortamında `Jwt:Secret` değeri **asla** dosyaya yazılmamalı; ortam değişkeni
 (`Jwt__Secret`) veya `dotnet user-secrets` ile verilmelidir.
 
-## Hazır Uç Noktalar (v1 - 51+ Endpoint)
+## İstemci için notlar
+
+- **Ses dosyaları:** Seslendirme uç noktalarının döndürdüğü `url` alanı 6 saat geçerli, imzalı bir bağlantıdır
+  (`/api/v1/audio/{id}?expires=...&sig=...`). Oynatıcı bu bağlantıyı Authorization başlığı olmadan doğrudan açabilir;
+  imzası geçersiz veya süresi dolmuş bağlantı 404 döner. Her dinlemede bağlantı yeniden alınmalıdır.
+- **Test üretimi:** `POST /api/v1/documents/{id}/quizzes` hemen `Pending` durumunda döner (202). Sorular arka planda
+  üretilir; istemci `GET /api/v1/quizzes/{id}` ile durumu `Ready` veya `Failed` olana kadar izler.
+- **Anlık bildirim:** SignalR bağlantısı `/hubs/notifications?access_token=<JWT>` adresine kurulur ve
+  `notification` olayı dinlenir (`{ id, title, message, isRead, createdAt }`). Bağlantı yokken gelen bildirimler
+  `GET /api/v1/notifications` ile alınır.
+- **Paylaşılan içerik:** Arkadaşlara, gruba veya herkese açık paylaşılan deste, test ve özetler, erişim izni olan
+  kullanıcılar tarafından aynı uç noktalarla (`/flashcard-decks/{id}`, `/quizzes/{id}`, `/summaries/{id}`) açılabilir.
+- **Moderasyon kararı:** `PUT /api/v1/admin/reports/{id}` gövdesindeki `decision` değeri `1` (incelemeye al),
+  `3` (içeriği kaldır) veya `4` (şikâyeti reddet) olabilir.
+
+## Hazır Uç Noktalar (v1 - 56 Endpoint)
 
 ### 1. Kimlik Doğrulama ve Profil (FG-1)
 - `POST /api/v1/auth/register` — Yeni kullanıcı kaydı
@@ -55,7 +73,7 @@ sahte (mock) sorular üretilir; geliştirmede anahtar `dotnet user-secrets set "
 
 ### 3. Seslendirme (TTS) ve Dinleme Konumu (FG-3)
 - `GET /api/v1/documents/{id}/sections/{sid}/audio` — Bölüm seslendirmesi (önbellek destekli)
-- `GET /api/v1/audio/{audioId}` — Ses dosyasını akış (stream) olarak çalma (Range header)
+- `GET /api/v1/audio/{audioId}?expires=&sig=` — Ses dosyasını imzalı bağlantıyla akış (stream) olarak çalma (Range header)
 - `GET /api/v1/tts/voices` — Kullanılabilir Türkçe sesler
 - `PUT /api/v1/documents/{id}/progress` — Dinleme konumunu kaydetme
 - `GET /api/v1/documents/{id}/progress` — Kaldığı yerden devam bilgisi
@@ -92,6 +110,9 @@ sahte (mock) sorular üretilir; geliştirmede anahtar `dotnet user-secrets set "
 - `POST /api/v1/groups` — Çalışma grubu oluşturma (8 karakterlik davet kodu)
 - `POST /api/v1/groups/join` — Davet koduyla gruba katılma (maks 30 üye)
 - `GET /api/v1/groups/{id}` — Grup bilgisi ve üyeleri
+- `POST /api/v1/groups/{id}/invite-code` — Davet kodunu yenileme (yalnızca grup sahibi)
+- `DELETE /api/v1/groups/{id}` — Grubu silme (yalnızca grup sahibi; grup paylaşımları "Özel" olur)
+- `DELETE /api/v1/groups/{id}/members/{memberId}` — Üyeyi çıkarma / gruptan ayrılma
 - `GET /api/v1/notifications` — Bildirimleri listeleme
 - `PUT /api/v1/notifications/read` — Bildirimleri okundu işaretleme
 - `WS /hubs/notifications` — SignalR anlık bildirim iletimi
@@ -99,6 +120,6 @@ sahte (mock) sorular üretilir; geliştirmede anahtar `dotnet user-secrets set "
 ### 8. Yönetim Paneli ve Moderasyon (FG-8)
 - `POST /api/v1/reports` — İçerik şikâyet etme (günlük 5 sınır; 3 şikâyette otomatik UnderReview)
 - `GET /api/v1/admin/reports` — Şikâyet kuyruğu (yalnızca Admin)
-- `PUT /api/v1/admin/reports/{id}` — Moderasyon kararı (Kaldır / Reddet)
-- `PUT /api/v1/admin/users/{id}/status` — Kullanıcıyı askıya alma / açma (oturumlar iptal)
+- `PUT /api/v1/admin/reports/{id}` — Moderasyon kararı (İncelemeye al / Kaldır / Reddet; şikâyet edene ve içerik sahibine bildirim)
+- `PUT /api/v1/admin/users/{id}/status` — Kullanıcıyı askıya alma / açma (oturumlar iptal, askı süresince giriş yapılamaz)
 - `GET /api/v1/admin/stats` — Genel sistem ve yapay zeka kullanım istatistikleri
