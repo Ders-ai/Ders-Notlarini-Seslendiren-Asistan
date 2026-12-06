@@ -113,6 +113,10 @@ public class QuizService : IQuizService
         if (quiz is null || quiz.Status != QuizStatus.Pending)
             return;
 
+        // Kimliği önceden atanmış yeni soruların "eklenecek" olarak izlenmesi için açıkça eklenir.
+        // (Kayıtlı bir testin koleksiyonuna doğrudan eklenen kimlikli varlığı EF Core mevcut kayıt sanıp güncellemeye çalışır.)
+        var newQuestions = new List<QuizQuestion>();
+
         try
         {
             string sectionText;
@@ -144,7 +148,7 @@ public class QuizService : IQuizService
                 var shuffledOptions = g.Options.OrderBy(_ => Random.Shared.Next()).ToList();
                 var newCorrectIndex = shuffledOptions.IndexOf(originalCorrect);
 
-                quiz.Questions.Add(new QuizQuestion
+                var question = new QuizQuestion
                 {
                     QuizId = quiz.Id,
                     QuestionText = g.QuestionText,
@@ -152,7 +156,10 @@ public class QuizService : IQuizService
                     CorrectOptionIndex = newCorrectIndex,
                     Explanation = g.Explanation,
                     OrderIndex = order++
-                });
+                };
+
+                await _questions.AddAsync(question, ct);
+                newQuestions.Add(question);
             }
 
             quiz.Status = QuizStatus.Ready;
@@ -161,7 +168,12 @@ public class QuizService : IQuizService
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             _logger.LogError(ex, "Test oluşturulurken hata meydana geldi: {QuizId}", quiz.Id);
-            quiz.Questions.Clear();
+            // Kaydedilemeyen yeni sorular izlemeden çıkarılır; test soru olmadan "Failed" olarak kaydedilir
+            foreach (var question in newQuestions)
+            {
+                _questions.Remove(question);
+                quiz.Questions.Remove(question);
+            }
             quiz.Status = QuizStatus.Failed;
             await _uow.SaveChangesAsync(ct);
         }
