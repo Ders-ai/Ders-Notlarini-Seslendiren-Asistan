@@ -16,6 +16,7 @@ public class StudyGroupService : IStudyGroupService
     private readonly IUserRepository _users;
     private readonly IUnitOfWork _uow;
     private readonly ILogger<StudyGroupService> _logger;
+    private readonly ISharedContentRepository? _shares;
 
     public const int MaxMembersPerGroup = 30;
 
@@ -24,13 +25,15 @@ public class StudyGroupService : IStudyGroupService
         IGenericRepository<GroupMember> members,
         IUserRepository users,
         IUnitOfWork uow,
-        ILogger<StudyGroupService> logger)
+        ILogger<StudyGroupService> logger,
+        ISharedContentRepository? shares = null)
     {
         _groups = groups;
         _members = members;
         _users = users;
         _uow = uow;
         _logger = logger;
+        _shares = shares;
     }
 
     public async Task<StudyGroupDetailDto> CreateGroupAsync(Guid userId, CreateGroupRequest request, CancellationToken ct = default)
@@ -38,7 +41,7 @@ public class StudyGroupService : IStudyGroupService
         if (string.IsNullOrWhiteSpace(request.Name))
             throw new BusinessValidationException("Name", "Grup adı boş olamaz.");
 
-        var inviteCode = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        var inviteCode = await GenerateUniqueInviteCodeAsync(ct);
 
         var group = new StudyGroup
         {
@@ -147,5 +150,63 @@ public class StudyGroupService : IStudyGroupService
 
         _members.Remove(member);
         await _uow.SaveChangesAsync(ct);
+    }
+
+    public async Task<StudyGroupDetailDto> RegenerateInviteCodeAsync(Guid currentUserId, Guid groupId, CancellationToken ct = default)
+    {
+        var group = await _groups.GetWithMembersAsync(groupId, ct);
+        if (group is null || !group.Members.Any(m => m.UserId == currentUserId))
+            throw new NotFoundException("Çalışma grubu bulunamadı veya bu gruba üye değilsiniz.");
+
+        if (group.OwnerId != currentUserId)
+            throw new ForbiddenAppException("Davet kodunu yalnızca grup sahibi yenileyebilir.");
+
+        group.InviteCode = await GenerateUniqueInviteCodeAsync(ct);
+        await _uow.SaveChangesAsync(ct);
+
+        _logger.LogInformation("Grup {GroupId} davet kodu yenilendi.", groupId);
+        return await GetGroupAsync(currentUserId, groupId, ct);
+    }
+
+    public async Task DeleteGroupAsync(Guid currentUserId, Guid groupId, CancellationToken ct = default)
+    {
+        var group = await _groups.GetWithMembersAsync(groupId, ct);
+        if (group is null || !group.Members.Any(m => m.UserId == currentUserId))
+            throw new NotFoundException("Çalışma grubu bulunamadı veya bu gruba üye değilsiniz.");
+
+        if (group.OwnerId != currentUserId)
+            throw new ForbiddenAppException("Grubu yalnızca grup sahibi silebilir.");
+
+        // Gruba yapılmış paylaşımlar başka kimseye açılmasın diye "Özel" düzeye çekilir
+        if (_shares is not null)
+        {
+            var groupShares = await _shares.Query().Where(sc => sc.GroupId == groupId).ToListAsync(ct);
+            foreach (var share in groupShares)
+            {
+                share.Privacy = PrivacyLevel.Private;
+                share.GroupId = null;
+            }
+        }
+
+        foreach (var member in group.Members.ToList())
+            _members.Remove(member);
+
+        _groups.Remove(group);
+        await _uow.SaveChangesAsync(ct);
+
+        _logger.LogInformation("Grup {GroupId} sahibi tarafından silindi.", groupId);
+    }
+
+    /// <summary>8 karakterlik, tahmin edilmesi zor ve benzersiz davet kodu üretir.</summary>
+    private async Task<string> GenerateUniqueInviteCodeAsync(CancellationToken ct)
+    {
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            var code = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(4));
+            if (await _groups.GetByInviteCodeAsync(code, ct) is null)
+                return code;
+        }
+
+        throw new ConflictException("Davet kodu üretilemedi, lütfen tekrar deneyin.");
     }
 }

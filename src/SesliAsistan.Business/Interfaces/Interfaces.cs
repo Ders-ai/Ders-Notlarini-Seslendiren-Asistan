@@ -97,8 +97,20 @@ public interface ITtsService
 {
     Task<AudioResultDto> SynthesizeSectionAudioAsync(Guid userId, Guid documentId, Guid sectionId, string? voice, decimal? speed, CancellationToken ct = default);
     Task<AudioResultDto> SynthesizeSummaryAudioAsync(Guid userId, Guid summaryId, string? voice, decimal? speed, CancellationToken ct = default);
+    /// <summary>FG-6: Bölüm dışındaki kısa metinleri (ör. bilgi kartı yüzü) seslendirir; yetki kontrolü çağırandadır.</summary>
+    Task<AudioResultDto> SynthesizeTextAudioAsync(Guid documentId, string text, string? voice, decimal? speed, CancellationToken ct = default);
     Task<(Stream Stream, string ContentType, long FileLength)> GetAudioStreamAsync(Guid audioId, CancellationToken ct = default);
     IReadOnlyList<VoiceDto> GetAvailableVoices();
+}
+
+/// <summary>
+/// FG-3: Ses dosyası bağlantılarını süreli ve imzalı üretir. Oynatıcılar ses dosyasını Authorization başlığı
+/// olmadan istediği için bağlantıyı yalnızca imzası geçerli olan istemci kullanabilir.
+/// </summary>
+public interface IAudioUrlSigner
+{
+    string CreateUrl(Guid audioId, DateTimeOffset? now = null);
+    bool IsValid(Guid audioId, long expiresUnixSeconds, string? signature, DateTimeOffset? now = null);
 }
 
 public interface IListeningProgressService
@@ -133,9 +145,21 @@ public interface IFlashcardService
 public interface IQuizService
 {
     Task<QuizDetailDto> CreateQuizAsync(Guid userId, Guid documentId, CreateQuizRequest request, CancellationToken ct = default);
+    /// <summary>Arka plan işleyicisinin çağırdığı soru üretimi: Pending → Ready / Failed.</summary>
+    Task GenerateQuestionsAsync(Guid quizId, int questionCount, CancellationToken ct = default);
     Task<QuizDetailDto> GetQuizAsync(Guid userId, Guid quizId, CancellationToken ct = default);
     Task<QuizAttemptResultDto> SubmitAttemptAsync(Guid userId, Guid quizId, SubmitQuizAttemptRequest request, CancellationToken ct = default);
     Task<IReadOnlyList<QuizAttemptHistoryDto>> GetAttemptsHistoryAsync(Guid userId, Guid quizId, CancellationToken ct = default);
+}
+
+/// <summary>Arka planda üretilecek test işi.</summary>
+public record QuizGenerationJob(Guid QuizId, int QuestionCount);
+
+/// <summary>FG-6: GenAI test üretimini HTTP isteğini bekletmeden arka plana aktaran kuyruk.</summary>
+public interface IQuizGenerationQueue
+{
+    ValueTask EnqueueAsync(QuizGenerationJob job, CancellationToken ct = default);
+    IAsyncEnumerable<QuizGenerationJob> DequeueAllAsync(CancellationToken ct);
 }
 
 // ---- FG-7: İşbirlikçi Ağ Servisleri ----
@@ -152,6 +176,15 @@ public interface IFriendshipService
 public interface IShareAccessHandler
 {
     Task<bool> CanAccessAsync(Guid userId, SharedContent share, CancellationToken ct = default);
+}
+
+/// <summary>
+/// FG-7: Bir özet, deste veya testi sahibi dışında kimin görebileceğine karar verir.
+/// İçerik paylaşılmışsa erişim ShareAccessHandler kurallarıyla (gizlilik düzeyi) belirlenir.
+/// </summary>
+public interface ISharedContentAccess
+{
+    Task<bool> CanViewAsync(Guid userId, SharedContentType contentType, Guid contentId, Guid ownerId, CancellationToken ct = default);
 }
 
 public interface IShareService
@@ -172,6 +205,10 @@ public interface IStudyGroupService
     Task<StudyGroupDetailDto> JoinGroupAsync(Guid userId, JoinGroupRequest request, CancellationToken ct = default);
     Task<StudyGroupDetailDto> GetGroupAsync(Guid userId, Guid groupId, CancellationToken ct = default);
     Task RemoveMemberAsync(Guid currentUserId, Guid groupId, Guid memberId, CancellationToken ct = default);
+    /// <summary>Grup sahibi davet kodunu yeniler; eski kod geçersiz olur.</summary>
+    Task<StudyGroupDetailDto> RegenerateInviteCodeAsync(Guid currentUserId, Guid groupId, CancellationToken ct = default);
+    /// <summary>Grup sahibi grubu siler; gruba yapılan paylaşımlar "Özel" düzeye çekilir.</summary>
+    Task DeleteGroupAsync(Guid currentUserId, Guid groupId, CancellationToken ct = default);
 }
 
 public interface INotificationService
@@ -179,6 +216,17 @@ public interface INotificationService
     Task<IReadOnlyList<NotificationDto>> GetNotificationsAsync(Guid userId, CancellationToken ct = default);
     Task MarkAsReadAsync(Guid userId, CancellationToken ct = default);
     Task SendNotificationAsync(Guid userId, string title, string message, CancellationToken ct = default);
+    /// <summary>Aynı bildirimi birden fazla kullanıcıya tek kayıt işlemiyle gönderir.</summary>
+    Task SendNotificationsAsync(IEnumerable<Guid> userIds, string title, string message, CancellationToken ct = default);
+}
+
+/// <summary>
+/// FG-7: Kaydedilen bildirimi o an bağlı olan istemcilere anlık iletir (API katmanında SignalR ile uygulanır).
+/// İletim başarısız olsa da bildirim veritabanında kalır; istemci REST uç noktasından çeker.
+/// </summary>
+public interface INotificationPublisher
+{
+    Task PublishAsync(Guid userId, NotificationDto notification, CancellationToken ct = default);
 }
 
 // ---- FG-8: Yönetim Paneli ve Moderasyon ----

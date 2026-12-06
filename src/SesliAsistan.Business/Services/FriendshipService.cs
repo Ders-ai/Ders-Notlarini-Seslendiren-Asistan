@@ -87,6 +87,28 @@ public class FriendshipService : IFriendshipService
 
             if (existing.RequesterId == currentUserId && existing.Status == FriendshipStatus.Pending)
                 throw new ConflictException("Zaten bekleyen bir arkadaşlık isteğiniz bulunmaktadır.");
+
+            // Daha önce reddedilmiş ilişki: iki kullanıcı arasında ikinci kayıt açılmaz, mevcut kayıt yeni istek olur
+            if (existing.Status == FriendshipStatus.Rejected)
+            {
+                if (existing.RequesterId != currentUserId)
+                {
+                    (existing.RequesterId, existing.AddresseeId) = (existing.AddresseeId, existing.RequesterId);
+                    (existing.Requester, existing.Addressee) = (existing.Addressee, existing.Requester);
+                }
+
+                existing.Status = FriendshipStatus.Pending;
+                await _uow.SaveChangesAsync(ct);
+
+                var requester = await _users.GetByIdAsync(currentUserId, ct);
+                await _notifications.SendNotificationAsync(
+                    addresseeId,
+                    "Yeni Arkadaşlık İsteği",
+                    $"{requester?.FullName ?? "Bir kullanıcı"} size arkadaşlık isteği gönderdi.",
+                    ct);
+
+                return new FriendDto(existing.Id, addressee.Id, addressee.FullName, existing.Status, true, existing.CreatedAt);
+            }
         }
 
         var friendship = new Friendship

@@ -41,6 +41,25 @@ public class GroupsController : ControllerBase
     public async Task<ActionResult<StudyGroupDetailDto>> GetGroup(Guid id, CancellationToken ct) =>
         Ok(await _groups.GetGroupAsync(User.GetUserId(), id, ct));
 
+    /// <summary>Davet kodunu yenileme (yalnızca grup sahibi); eski kod geçersiz olur.</summary>
+    [HttpPost("api/v1/groups/{id:guid}/invite-code")]
+    [ProducesResponseType<StudyGroupDetailDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<StudyGroupDetailDto>> RegenerateInviteCode(Guid id, CancellationToken ct) =>
+        Ok(await _groups.RegenerateInviteCodeAsync(User.GetUserId(), id, ct));
+
+    /// <summary>Grubu silme (yalnızca grup sahibi); gruba yapılan paylaşımlar "Özel" düzeye çekilir.</summary>
+    [HttpDelete("api/v1/groups/{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeleteGroup(Guid id, CancellationToken ct)
+    {
+        await _groups.DeleteGroupAsync(User.GetUserId(), id, ct);
+        return NoContent();
+    }
+
     /// <summary>Üyeyi gruptan çıkarma / ayrılma.</summary>
     [HttpDelete("api/v1/groups/{id:guid}/members/{memberId:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

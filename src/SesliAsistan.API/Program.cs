@@ -3,6 +3,7 @@ using SesliAsistan.API.Extensions;
 using SesliAsistan.API.Hubs;
 using SesliAsistan.API.Middleware;
 using SesliAsistan.Business;
+using SesliAsistan.Business.Interfaces;
 using SesliAsistan.DataAccess;
 using SesliAsistan.DataAccess.Context;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +17,7 @@ builder.Services.AddBusiness(builder.Configuration);     // İş Katmanı
 // ---- Sunum Katmanı altyapısı ----
 builder.Services.AddControllers();
 builder.Services.AddSignalR();
+builder.Services.AddSingleton<INotificationPublisher, SignalRNotificationPublisher>();
 builder.Services.AddProblemDetails();
 builder.Services.AddJwtAuthentication(builder.Configuration);
 builder.Services.AddAppRateLimiting();
@@ -23,6 +25,7 @@ builder.Services.AddSwaggerWithJwt();
 builder.Services.AddAppCaching(builder.Configuration);
 builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>("postgres");
 builder.Services.AddHostedService<DocumentProcessingWorker>();
+builder.Services.AddHostedService<QuizGenerationWorker>();
 
 builder.Services.AddCors(o => o.AddPolicy("mobile", p => p
     .WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [])

@@ -69,7 +69,14 @@ internal static class TestHelpers
             storage ?? new TestStorage(),
             new UnitOfWork(db),
             MsOptions.Create(Tts),
-            NullLogger<TtsService>.Instance);
+            NullLogger<TtsService>.Instance,
+            AudioSigner);
+
+    public static readonly AudioUrlSigner AudioSigner = new(MsOptions.Create(Jwt));
+
+    public static SharedContentAccess CreateSharedAccess(AppDbContext db) =>
+        new(new SharedContentRepository(db),
+            new ShareAccessHandler(new UserRepository(db), new FriendshipRepository(db), new StudyGroupRepository(db)));
 }
 
 public class TestStorage : IFileStorage

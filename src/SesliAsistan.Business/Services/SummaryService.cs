@@ -17,6 +17,7 @@ public class SummaryService : ISummaryService
     private readonly ITextRankSummarizer _summarizer;
     private readonly IUnitOfWork _uow;
     private readonly ILogger<SummaryService> _logger;
+    private readonly ISharedContentAccess? _sharedAccess;
 
     public SummaryService(
         ISummaryRepository summaries,
@@ -24,7 +25,8 @@ public class SummaryService : ISummaryService
         IGenericRepository<DocumentSection> sections,
         ITextRankSummarizer summarizer,
         IUnitOfWork uow,
-        ILogger<SummaryService> logger)
+        ILogger<SummaryService> logger,
+        ISharedContentAccess? sharedAccess = null)
     {
         _summaries = summaries;
         _documents = documents;
@@ -32,6 +34,7 @@ public class SummaryService : ISummaryService
         _summarizer = summarizer;
         _uow = uow;
         _logger = logger;
+        _sharedAccess = sharedAccess;
     }
 
     public async Task<SummaryDto> CreateSummaryAsync(
@@ -49,20 +52,30 @@ public class SummaryService : ISummaryService
 
         var summaryText = _summarizer.Summarize(section.Content, length);
 
-        var summary = new Summary
+        // FG-4: Aynı bölüm aynı uzunlukta tekrar istendiğinde yeni kayıt açılmaz, mevcut özet döner.
+        // Özet metni aynı kaldığı için seslendirmesi de ses önbelleğinden gelir.
+        var summary = await _summaries.FindSameAsync(userId, documentId, length, summaryText, ct);
+        if (summary is not null)
         {
-            DocumentId = documentId,
-            OwnerId = userId,
-            Length = length,
-            Content = summaryText,
-            Privacy = PrivacyLevel.Private
-        };
+            _logger.LogInformation("Özet önbellekten döndü: {SummaryId}", summary.Id);
+        }
+        else
+        {
+            summary = new Summary
+            {
+                DocumentId = documentId,
+                OwnerId = userId,
+                Length = length,
+                Content = summaryText,
+                Privacy = PrivacyLevel.Private
+            };
 
-        await _summaries.AddAsync(summary, ct);
-        await _uow.SaveChangesAsync(ct);
+            await _summaries.AddAsync(summary, ct);
+            await _uow.SaveChangesAsync(ct);
 
-        _logger.LogInformation("Özet oluşturuldu: Belge {DocId}, Bölüm {SecId}, Uzunluk: {Len}",
-            documentId, sectionId, length);
+            _logger.LogInformation("Özet oluşturuldu: Belge {DocId}, Bölüm {SecId}, Uzunluk: {Len}",
+                documentId, sectionId, length);
+        }
 
         return new SummaryDto(
             summary.Id,
@@ -76,7 +89,11 @@ public class SummaryService : ISummaryService
     public async Task<SummaryDto> GetSummaryAsync(Guid userId, Guid summaryId, CancellationToken ct = default)
     {
         var summary = await _summaries.GetByIdAsync(summaryId, ct);
-        if (summary is null || summary.OwnerId != userId)
+        // FG-7: Paylaşılan özeti, paylaşım kurallarına göre erişebilen kullanıcılar da görebilir
+        if (summary is null ||
+            (summary.OwnerId != userId &&
+             (_sharedAccess is null ||
+              !await _sharedAccess.CanViewAsync(userId, SharedContentType.Summary, summary.Id, summary.OwnerId, ct))))
             throw new NotFoundException("Özet bulunamadı.");
 
         return new SummaryDto(
