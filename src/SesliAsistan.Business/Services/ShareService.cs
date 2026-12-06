@@ -88,6 +88,7 @@ public class ShareService : IShareService
         }
 
         var share = await _shares.GetByContentAsync(request.ContentType, request.ContentId, ct);
+        var previousGroupId = share is { Privacy: PrivacyLevel.Group } ? share.GroupId : null;
         if (share is null)
         {
             share = new SharedContent
@@ -97,14 +98,14 @@ public class ShareService : IShareService
                 ContentId = request.ContentId,
                 Title = title,
                 Privacy = request.Privacy,
-                GroupId = request.GroupId
+                GroupId = request.Privacy == PrivacyLevel.Group ? request.GroupId : null
             };
             await _shares.AddAsync(share, ct);
         }
         else
         {
             share.Privacy = request.Privacy;
-            share.GroupId = request.GroupId;
+            share.GroupId = request.Privacy == PrivacyLevel.Group ? request.GroupId : null;
             share.Title = title;
             _shares.Update(share);
         }
@@ -112,6 +113,8 @@ public class ShareService : IShareService
         await _uow.SaveChangesAsync(ct);
 
         var owner = await _users.GetByIdAsync(userId, ct);
+        await NotifyGroupIfNewAsync(share, previousGroupId, owner?.FullName, ct);
+
         return new FeedItemDto(
             share.Id,
             share.ContentType,
@@ -135,13 +138,16 @@ public class ShareService : IShareService
                 throw new BusinessValidationException("GroupId", "Geçerli bir çalışma grubu seçiniz.");
         }
 
+        var previousGroupId = share.Privacy == PrivacyLevel.Group ? share.GroupId : null;
         share.Privacy = request.Privacy;
-        share.GroupId = request.GroupId;
+        share.GroupId = request.Privacy == PrivacyLevel.Group ? request.GroupId : null;
 
         _shares.Update(share);
         await _uow.SaveChangesAsync(ct);
 
         var owner = await _users.GetByIdAsync(userId, ct);
+        await NotifyGroupIfNewAsync(share, previousGroupId, owner?.FullName, ct);
+
         return new FeedItemDto(
             share.Id,
             share.ContentType,
@@ -151,6 +157,28 @@ public class ShareService : IShareService
             share.Privacy,
             1,
             share.CreatedAt);
+    }
+
+    /// <summary>
+    /// FG-7: İçerik bir gruba ilk kez paylaşıldığında (veya başka bir gruba taşındığında) grubun diğer üyelerine
+    /// bildirim gönderilir. Aynı gruba tekrar paylaşım yeniden bildirim üretmez.
+    /// </summary>
+    private async Task NotifyGroupIfNewAsync(SharedContent share, Guid? previousGroupId, string? ownerName, CancellationToken ct)
+    {
+        if (share.Privacy != PrivacyLevel.Group || !share.GroupId.HasValue || share.GroupId == previousGroupId)
+            return;
+
+        var group = await _groups.GetWithMembersAsync(share.GroupId.Value, ct);
+        if (group is null) return;
+
+        var recipients = group.Members.Select(m => m.UserId).Where(id => id != share.OwnerId).ToList();
+        if (recipients.Count == 0) return;
+
+        await _notifications.SendNotificationsAsync(
+            recipients,
+            "Gruba Yeni Paylaşım",
+            $"{ownerName ?? "Bir üye"}, \"{share.Title}\" içeriğini {group.Name} grubunda paylaştı.",
+            ct);
     }
 
     public async Task<CopyShareResultDto> CopyShareAsync(Guid userId, Guid shareId, CancellationToken ct = default)

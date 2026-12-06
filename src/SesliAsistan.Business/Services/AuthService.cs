@@ -96,6 +96,10 @@ public class AuthService : IAuthService
         if (!user.IsActive)
             throw new ForbiddenAppException("Hesabınız askıya alınmıştır. Lütfen yönetici ile iletişime geçin.");
 
+        // FG-8: Yönetici tarafından askıya alınan kullanıcı, askı süresi dolana kadar giriş yapamaz
+        if (IsSuspendedNow(user))
+            throw new ForbiddenAppException(SuspendedMessage(user));
+
         user.LastLoginAt = DateTime.UtcNow;
         var response = await IssueTokensAsync(user, ipAddress, ct);
         await _uow.SaveChangesAsync(ct);
@@ -108,6 +112,10 @@ public class AuthService : IAuthService
         if (existing is null || !existing.IsActive || existing.User.IsDeleted || !existing.User.IsActive)
             throw new UnauthorizedAppException("Oturum süresi doldu. Lütfen tekrar giriş yapın.");
 
+        // FG-8: Askıdaki kullanıcının oturumu yenilenmez
+        if (IsSuspendedNow(existing.User))
+            throw new UnauthorizedAppException(SuspendedMessage(existing.User));
+
         // Token rotasyonu: eski token iptal edilir, yerine yenisi verilir
         var response = await IssueTokensAsync(existing.User, ipAddress, ct);
         existing.RevokedAt = DateTime.UtcNow;
@@ -116,6 +124,29 @@ public class AuthService : IAuthService
         await _uow.SaveChangesAsync(ct);
         return response;
     }
+
+    /// <summary>
+    /// Kullanıcının şu anda askıda olup olmadığını döner. Askı süresi dolmuşsa hesap otomatik olarak
+    /// yeniden açılır (değişiklik çağıran metodun SaveChanges çağrısıyla kaydedilir).
+    /// </summary>
+    private static bool IsSuspendedNow(User user)
+    {
+        if (!user.IsSuspended) return false;
+
+        if (user.SuspensionExpiresAt is { } until && until <= DateTime.UtcNow)
+        {
+            user.IsSuspended = false;
+            user.SuspensionExpiresAt = null;
+            return false;
+        }
+
+        return true;
+    }
+
+    private static string SuspendedMessage(User user) =>
+        user.SuspensionExpiresAt is { } until
+            ? $"Hesabınız {until:dd.MM.yyyy HH:mm} (UTC) tarihine kadar askıya alınmıştır. Lütfen yönetici ile iletişime geçin."
+            : "Hesabınız askıya alınmıştır. Lütfen yönetici ile iletişime geçin.";
 
     public async Task LogoutAsync(string refreshToken, CancellationToken ct = default)
     {

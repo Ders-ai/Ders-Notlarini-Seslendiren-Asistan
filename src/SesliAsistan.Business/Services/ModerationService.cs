@@ -21,6 +21,7 @@ public class ModerationService : IModerationService
     private readonly IQuizRepository _quizzes;
     private readonly IUnitOfWork _uow;
     private readonly ILogger<ModerationService> _logger;
+    private readonly INotificationService? _notifications;
 
     public const int DailyReportLimit = 5;
     public const int AutoHideThreshold = 3;
@@ -35,7 +36,8 @@ public class ModerationService : IModerationService
         IAudioAssetRepository audioAssets,
         IQuizRepository quizzes,
         IUnitOfWork uow,
-        ILogger<ModerationService> logger)
+        ILogger<ModerationService> logger,
+        INotificationService? notifications = null)
     {
         _reports = reports;
         _shares = shares;
@@ -47,6 +49,7 @@ public class ModerationService : IModerationService
         _quizzes = quizzes;
         _uow = uow;
         _logger = logger;
+        _notifications = notifications;
     }
 
     public async Task<ContentReportDto> ReportContentAsync(Guid userId, CreateReportRequest request, CancellationToken ct = default)
@@ -136,25 +139,42 @@ public class ModerationService : IModerationService
         if (report is null)
             throw new NotFoundException("Şikâyet bulunamadı.");
 
+        var share = report.SharedContent;
+        var wasRemoved = share.IsRemoved;
+
         report.Status = request.Decision;
         report.ReviewedById = adminId;
 
         AdminActionType actionType;
 
-        if (request.Decision == ReportStatus.ContentRemoved)
+        switch (request.Decision)
         {
-            report.SharedContent.IsRemoved = true;
-            report.SharedContent.IsUnderReview = false;
-            actionType = AdminActionType.RemoveContent;
-        }
-        else
-        {
-            // Şikâyet reddedildi -> içerik tekrar yayına alınır
-            report.SharedContent.IsUnderReview = false;
-            actionType = AdminActionType.DismissReport;
+            case ReportStatus.UnderReview:
+                // Yönetici incelemeye aldı: karar verilene kadar içerik akıştan gizlenir
+                share.IsUnderReview = true;
+                _shares.Update(share);
+                _reports.Update(report);
+                await _uow.SaveChangesAsync(ct);
+                return;
+
+            case ReportStatus.ContentRemoved:
+                share.IsRemoved = true;
+                share.IsUnderReview = false;
+                actionType = AdminActionType.RemoveContent;
+                break;
+
+            case ReportStatus.Dismissed:
+                // Şikâyet reddedildi -> içerik tekrar yayına alınır
+                share.IsUnderReview = false;
+                actionType = AdminActionType.DismissReport;
+                break;
+
+            default:
+                throw new BusinessValidationException("Decision",
+                    "Karar yalnızca UnderReview (1), ContentRemoved (3) veya Dismissed (4) olabilir.");
         }
 
-        _shares.Update(report.SharedContent);
+        _shares.Update(share);
         _reports.Update(report);
 
         // Denetim kaydı (Audit log) oluştur
@@ -169,6 +189,35 @@ public class ModerationService : IModerationService
         await _adminActions.AddAsync(audit, ct);
 
         await _uow.SaveChangesAsync(ct);
+
+        await NotifyDecisionAsync(report, share, request, wasRemoved, ct);
+    }
+
+    /// <summary>FG-8: Şikâyet eden kullanıcıya sonuç, içerik kaldırıldıysa içerik sahibine gerekçe bildirilir.</summary>
+    private async Task NotifyDecisionAsync(
+        ContentReport report, SharedContent share, ReviewReportRequest request, bool wasRemoved, CancellationToken ct)
+    {
+        if (_notifications is null) return;
+
+        var removed = request.Decision == ReportStatus.ContentRemoved;
+        await _notifications.SendNotificationAsync(
+            report.ReporterId,
+            "Şikâyetiniz Sonuçlandı",
+            removed
+                ? $"\"{share.Title}\" hakkındaki şikâyetiniz incelendi ve içerik kaldırıldı."
+                : $"\"{share.Title}\" hakkındaki şikâyetiniz incelendi; kural ihlali bulunmadı.",
+            ct);
+
+        // Aynı içerik için birden fazla şikâyet aynı anda sonuçlandırılabilir; sahibine yalnızca ilk kaldırmada bildirilir
+        if (removed && !wasRemoved && share.OwnerId != report.ReporterId)
+        {
+            var note = string.IsNullOrWhiteSpace(request.Note) ? string.Empty : $" Gerekçe: {request.Note.Trim()}";
+            await _notifications.SendNotificationAsync(
+                share.OwnerId,
+                "Paylaşımınız Kaldırıldı",
+                $"\"{share.Title}\" içeriğiniz topluluk kurallarına aykırı bulunduğu için kaldırıldı.{note}",
+                ct);
+        }
     }
 
     public async Task UpdateUserStatusAsync(Guid adminId, Guid targetUserId, UpdateUserStatusRequest request, CancellationToken ct = default)

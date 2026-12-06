@@ -30,7 +30,8 @@ public class ShareAccessHandler : IShareAccessHandler
         if (share.IsRemoved) return false;
 
         var user = await _users.GetByIdAsync(userId, ct);
-        if (user is null || !user.IsActive || user.IsSuspended) return false;
+        if (user is null || !user.IsActive) return false;
+        if (user.IsSuspended && (user.SuspensionExpiresAt is null || user.SuspensionExpiresAt > DateTime.UtcNow)) return false;
 
         bool isOwner = share.OwnerId == userId;
         bool isAdmin = user.Role == UserRole.Admin;

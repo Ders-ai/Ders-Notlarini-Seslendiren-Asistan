@@ -159,15 +159,18 @@ public class ListeningProgressRepository : GenericRepository<ListeningProgress>,
 
 public interface ISummaryRepository : IGenericRepository<Summary>
 {
-    Task<Summary?> GetBySectionAsync(Guid documentId, Guid sectionId, SummaryLength length, CancellationToken ct = default);
+    /// <summary>Aynı kullanıcının aynı belgede aynı uzunlukta ürettiği, metni birebir aynı özeti bulur.</summary>
+    Task<Summary?> FindSameAsync(Guid ownerId, Guid documentId, SummaryLength length, string content, CancellationToken ct = default);
 }
 
 public class SummaryRepository : GenericRepository<Summary>, ISummaryRepository
 {
     public SummaryRepository(AppDbContext context) : base(context) { }
 
-    public Task<Summary?> GetBySectionAsync(Guid documentId, Guid sectionId, SummaryLength length, CancellationToken ct = default) =>
-        Set.FirstOrDefaultAsync(s => s.DocumentId == documentId && s.Length == length, ct);
+    public Task<Summary?> FindSameAsync(Guid ownerId, Guid documentId, SummaryLength length, string content, CancellationToken ct = default) =>
+        Set.Where(s => s.OwnerId == ownerId && s.DocumentId == documentId && s.Length == length && s.Content == content)
+           .OrderBy(s => s.CreatedAt)
+           .FirstOrDefaultAsync(ct);
 }
 
 // ---- FG-6: Bilgi Kartı ve Test Repositories ----
