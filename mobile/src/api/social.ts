@@ -1,4 +1,7 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import * as SecureStore from 'expo-secure-store';
+
+import { useAuthStore } from '@/store/auth';
 
 import { api } from './client';
 import { apiConfig } from './config';
@@ -240,6 +243,12 @@ const mock = {
     const i = groups.findIndex((x) => x.id === id);
     if (i >= 0) groups.splice(i, 1);
   },
+  /** Grubu siler (yalnızca sahibi). Gruba yapılan paylaşımlar "Özel" olur. */
+  async deleteGroup(id: string) {
+    await wait(400);
+    const i = groups.findIndex((x) => x.id === id);
+    if (i >= 0) groups.splice(i, 1);
+  },
   // --- Bildirimler
   async notifications(): Promise<NotificationDto[]> {
     await wait(300);
@@ -275,10 +284,65 @@ const real = {
   respond: async (friendshipId: string, accept: boolean) => void (await api.put(`/friends/requests/${friendshipId}`, { accept })),
   removeFriend: async (userId: string, block = false) => void (await api.delete(`/friends/${userId}`, { params: { block } })),
   group: async (id: string) => (await api.get<StudyGroupDetailDto>(`/groups/${id}`)).data,
-  createGroup: async (name: string, description?: string) => (await api.post<StudyGroupDetailDto>('/groups', { name, description })).data,
-  join: async (inviteCode: string) => (await api.post<StudyGroupDetailDto>('/groups/join', { inviteCode: inviteCode.toUpperCase() })).data,
+  createGroup: async (name: string, description?: string) => {
+    const g = (await api.post<StudyGroupDetailDto>('/groups', { name, description })).data;
+    await knownGroups.add(g.id);
+    return g;
+  },
+  join: async (inviteCode: string) => {
+    const g = (await api.post<StudyGroupDetailDto>('/groups/join', { inviteCode: inviteCode.toUpperCase() })).data;
+    await knownGroups.add(g.id);
+    return g;
+  },
+  /**
+   * Backend'de "gruplarım" listesi (GET /groups) henüz yok. Kullanıcının oluşturduğu ve katıldığı grupların
+   * kimlikleri cihazda tutulur, her biri GET /groups/{id} ile açılır; erişimi biten grup listeden düşer.
+   */
+  async groups(): Promise<StudyGroupListItemDto[]> {
+    const ids = await knownGroups.list();
+    const res = await Promise.allSettled(ids.map((id) => api.get<StudyGroupDetailDto>(`/groups/${id}`)));
+    const out: StudyGroupListItemDto[] = [];
+    res.forEach((r, i) => {
+      if (r.status === 'fulfilled') {
+        const g = r.value.data;
+        out.push({ id: g.id, name: g.name, description: g.description, memberCount: g.members.length, myRole: g.isOwner ? 1 : 0 });
+      } else if ((r.reason as { response?: { status?: number } })?.response?.status === 404 || (r.reason as { response?: { status?: number } })?.response?.status === 403) {
+        void knownGroups.remove(ids[i]!);
+      }
+    });
+    return out;
+  },
+  regenerateCode: async (id: string) => (await api.post<StudyGroupDetailDto>(`/groups/${id}/invite-code`)).data.inviteCode,
+  async leave(id: string) {
+    const me = useAuthStore.getState().user?.id;
+    if (!me) throw new Error('Oturum bulunamadı.');
+    await api.delete(`/groups/${id}/members/${me}`);
+    await knownGroups.remove(id);
+  },
+  async deleteGroup(id: string) {
+    await api.delete(`/groups/${id}`);
+    await knownGroups.remove(id);
+  },
   notifications: async () => (await api.get<NotificationDto[]>('/notifications')).data,
   markAllRead: async () => void (await api.put('/notifications/read')),
+};
+
+const GROUPS_KEY = 'dersai.groups';
+const knownGroups = {
+  async list(): Promise<string[]> {
+    try {
+      return JSON.parse((await SecureStore.getItemAsync(GROUPS_KEY)) ?? '[]') as string[];
+    } catch {
+      return [];
+    }
+  },
+  async add(id: string) {
+    const l = await knownGroups.list();
+    if (!l.includes(id)) await SecureStore.setItemAsync(GROUPS_KEY, JSON.stringify([id, ...l]));
+  },
+  async remove(id: string) {
+    await SecureStore.setItemAsync(GROUPS_KEY, JSON.stringify((await knownGroups.list()).filter((x) => x !== id)));
+  },
 };
 
 export const socialApi = apiConfig.useMock ? mock : real;
