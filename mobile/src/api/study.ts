@@ -152,7 +152,7 @@ const mock = {
     });
   },
   quotaUsed: () => quizzesToday,
-  async createQuiz(documentId: string, sectionTitle: string, subject: string) {
+  async createQuiz(documentId: string, _sectionId: string | null, sectionTitle: string, subject: string) {
     await wait(600);
     if (quizzesToday >= DAILY_QUIZ_LIMIT) throw new Error('Bugünlük test oluşturma hakkın doldu (10 / 10).');
     quizzesToday++;
@@ -194,10 +194,12 @@ const real = {
   ...mock,
   decks: async () => (await api.get<FlashcardDeckListItemDto[]>('/flashcard-decks')).data,
   deck: async (id: string) => (await api.get<FlashcardDeckDto>(`/flashcard-decks/${id}`)).data,
-  createDeck: async (documentId: string, sectionId: string) => (await api.post<FlashcardDeckDto>(`/documents/${documentId}/sections/${sectionId}/flashcards`, {})).data,
+  createDeck: async (documentId: string, sectionId: string, sectionTitle?: string) =>
+    (await api.post<FlashcardDeckDto>(`/documents/${documentId}/sections/${sectionId}/flashcards`, { title: sectionTitle ?? null })).data,
   updateCard: async (_deckId: string, cardId: string, front: string, back: string) => (await api.put<FlashcardDto>(`/flashcards/${cardId}`, { front, back })).data,
-  createQuiz: async (documentId: string, sectionTitle: string) =>
-    (await api.post<QuizDetailDto>(`/documents/${documentId}/quizzes`, { questionCount: 10, title: sectionTitle })).data,
+  // 202 Accepted: test "Pending" döner, sorular arka planda üretilir; ekran GET /quizzes/{id} ile izler.
+  createQuiz: async (documentId: string, sectionId: string | null, sectionTitle: string) =>
+    (await api.post<QuizDetailDto>(`/documents/${documentId}/quizzes`, { sectionId, questionCount: 10, title: sectionTitle })).data,
   quiz: async (id: string) => (await api.get<QuizDetailDto>(`/quizzes/${id}`)).data,
   submit: async (id: string, answers: { questionId: string; selectedOptionIndex: number }[]) => (await api.post<QuizAttemptResultDto>(`/quizzes/${id}/attempts`, { answers })).data,
   history: async (id: string) => (await api.get<QuizAttemptHistoryDto[]>(`/quizzes/${id}/attempts`)).data,

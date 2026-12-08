@@ -48,6 +48,8 @@ export default function GroupScreen() {
           try {
             await socialApi.regenerateCode(d.id);
             await qc.invalidateQueries({ queryKey: ['group', d.id] });
+          } catch (e) {
+            Alert.alert('Kod yenilenemedi', e instanceof Error ? e.message : '');
           } finally {
             setBusy(false);
           }
@@ -62,9 +64,31 @@ export default function GroupScreen() {
         text: 'Ayrıl',
         style: 'destructive',
         onPress: async () => {
-          await socialApi.leave(d.id);
-          qc.invalidateQueries({ queryKey: ['groups'] });
-          router.back();
+          try {
+            await socialApi.leave(d.id);
+            qc.invalidateQueries({ queryKey: ['groups'] });
+            router.back();
+          } catch (e) {
+            Alert.alert('Ayrılamadın', e instanceof Error ? e.message : '');
+          }
+        },
+      },
+    ]);
+
+  const remove = () =>
+    Alert.alert('Grubu sil', `${d.name} silinecek ve tüm üyeler gruptan çıkacak. Gruba yapılan paylaşımlar "Özel" olur. Bu işlem geri alınamaz.`, [
+      { text: 'Vazgeç', style: 'cancel' },
+      {
+        text: 'Grubu sil',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await socialApi.deleteGroup(d.id);
+            qc.invalidateQueries({ queryKey: ['groups'] });
+            router.back();
+          } catch (e) {
+            Alert.alert('Silinemedi', e instanceof Error ? e.message : '');
+          }
         },
       },
     ]);
@@ -160,7 +184,7 @@ export default function GroupScreen() {
           })}
         </View>
 
-        {!d.isOwner ? <Button title="Gruptan ayrıl" variant="ghost" onPress={leave} /> : null}
+        {d.isOwner ? <Button title="Grubu sil" variant="ghost" onPress={remove} /> : <Button title="Gruptan ayrıl" variant="ghost" onPress={leave} />}
       </ScrollView>
     </SafeAreaView>
   );
