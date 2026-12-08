@@ -41,7 +41,7 @@ export function SectionActionsSheet({ section, docId, docTitle, onClose }: { sec
     if (!section) return;
     setBusy('quiz');
     try {
-      const q = await studyApi.createQuiz(docId, fullTitle, subject);
+      const q = await studyApi.createQuiz(docId, section.id, fullTitle, subject);
       qc.invalidateQueries({ queryKey: ['quizzes'] });
       onClose();
       router.push({ pathname: '/test/[id]', params: { id: q.id } });

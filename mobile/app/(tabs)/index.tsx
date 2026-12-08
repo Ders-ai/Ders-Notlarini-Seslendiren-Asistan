@@ -1,12 +1,11 @@
 import { IconBell, IconFileText, IconFlame, IconHeadphones, IconListTree, IconPlayerPlayFilled, IconPlus, IconStack2, IconTarget, IconUpload } from '@tabler/icons-react-native';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
-import { useQueryClient } from '@tanstack/react-query';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useUnreadCount } from '@/api/social';
-import { documentsApi, useDocuments } from '@/api/documents';
-import { flatten } from '@/features/documents/flatten';
+import { useContinueListening } from '@/api/continue';
+import { useDocuments } from '@/api/documents';
 import { VoiceCloud } from '@/components/brand/VoiceCloud';
 import { Button, Card, IconBox, ProgressBar, Screen, Text } from '@/components/ui';
 import { UploadSheet } from '@/features/documents/UploadSheet';
@@ -26,23 +25,11 @@ export default function TodayScreen() {
   const firstName = user?.fullName.split(' ')[0] ?? '';
   const list = docs.data ?? [];
   const empty = docs.isSuccess && list.length === 0;
-  const continueDoc = list.find((d) => d.id === 'vy5') ?? list.find((d) => d.status === 'Ready');
-  const qc = useQueryClient();
-  const [opening, setOpening] = useState(false);
+  const cont = useContinueListening(docs.data).data ?? null;
   /** Oynat düğmesi konu akışını atlayıp doğrudan oynatıcıyı (ses bulutu) açar. */
-  const listen = async () => {
-    if (!continueDoc) return;
-    setOpening(true);
-    try {
-      const doc = await qc.fetchQuery({ queryKey: ['document', continueDoc.id], queryFn: () => documentsApi.get(continueDoc.id) });
-      const flat = flatten(doc.sections);
-      const i = Math.max(0, flat.findIndex((f) => f.node.title.includes('İkili Arama Ağaçları')));
-      const f = flat[i];
-      if (!f) return router.push({ pathname: '/belge/[id]', params: { id: continueDoc.id } });
-      router.push({ pathname: '/oynatici', params: { docId: doc.id, sectionId: f.node.id, docTitle: doc.title, position: String(i + 1), count: String(flat.length) } });
-    } finally {
-      setOpening(false);
-    }
+  const listen = () => {
+    if (!cont) return;
+    router.push({ pathname: '/oynatici', params: { docId: cont.docId, sectionId: cont.sectionId, docTitle: cont.docTitle, position: String(cont.position), count: String(cont.count) } });
   };
 
   return (
@@ -99,31 +86,30 @@ export default function TodayScreen() {
         </>
       ) : (
         <>
-          {continueDoc ? (
-            <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/belge/[id]', params: { id: continueDoc.id } })}>
+          {cont ? (
+            <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/belge/[id]', params: { id: cont.docId } })}>
               <View style={[styles.continue, { backgroundColor: colors.inverse }]}>
                 <Text variant="overline" style={{ color: dark ? palette.nar : colors.onInverseSecondary }}>
                   DEVAM ET
                 </Text>
                 <Text variant="h2" style={{ color: colors.onInverse }}>
-                  İkili Arama Ağaçları
+                  {cont.sectionTitle}
                 </Text>
                 <Text variant="caption" style={{ color: colors.onInverseSecondary }}>
-                  {continueDoc.title.split(' – ')[0]} · 7 dk kaldı
+                  {cont.docTitle.split(' – ')[0]} · {cont.minutesLeft != null ? `${cont.minutesLeft} dk kaldı` : `Bölüm ${cont.position} / ${cont.count}`}
                 </Text>
                 <View style={styles.continueRow}>
                   <View style={{ flex: 1 }}>
-                    <ProgressBar value={0.62} />
+                    <ProgressBar value={cont.progress} />
                   </View>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Kaldığın yerden dinle"
                     hitSlop={8}
-                    disabled={opening}
                     onPress={listen}
                     style={[styles.play, { backgroundColor: palette.nar }]}
                   >
-                    {opening ? <ActivityIndicator color={palette.beyaz} /> : <IconPlayerPlayFilled size={22} color={palette.beyaz} />}
+                    <IconPlayerPlayFilled size={22} color={palette.beyaz} />
                   </Pressable>
                 </View>
               </View>

@@ -13,6 +13,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { SplashView } from '@/components/brand/SplashView';
 import { OfflineBanner } from '@/components/system/OfflineBanner';
+import { RealtimeBridge } from '@/components/system/RealtimeBridge';
 import { useSettingsStore } from '@/store/settings';
 import { useAuthStore } from '@/store/auth';
 import { useTheme } from '@/theme';
@@ -105,6 +106,7 @@ export default function RootLayout() {
             </View>
           )}
           {ready ? <OfflineBanner /> : null}
+          <RealtimeBridge />
         </QueryClientProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
