@@ -36,6 +36,19 @@ public static class ServiceCollectionExtensions
                     NameClaimType = System.Security.Claims.ClaimTypes.Name,
                     RoleClaimType = System.Security.Claims.ClaimTypes.Role
                 };
+
+                // FG-7: WebSocket bağlantısında Authorization başlığı gönderilemediği için SignalR istemcileri
+                // erişim anahtarını "access_token" sorgu parametresiyle iletir; bu yalnızca /hubs yolunda kabul edilir.
+                o.Events = new JwtBearerEvents
+                {
+                    OnMessageReceived = ctx =>
+                    {
+                        var accessToken = ctx.Request.Query["access_token"].ToString();
+                        if (!string.IsNullOrEmpty(accessToken) && ctx.HttpContext.Request.Path.StartsWithSegments("/hubs"))
+                            ctx.Token = accessToken;
+                        return Task.CompletedTask;
+                    }
+                };
             });
 
         // RBAC: Öğrenci ve Yönetici rolleri
