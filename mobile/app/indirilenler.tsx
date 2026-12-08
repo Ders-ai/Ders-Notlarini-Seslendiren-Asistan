@@ -1,10 +1,11 @@
 import { IconChevronLeft, IconCloudDownload, IconHeadphones, IconInfoCircle, IconTrash, IconWifi } from '@tabler/icons-react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
+import { useEffect } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { DOWNLOAD_QUOTA_MB, usersApi, useDownloads, type DownloadItem } from '@/api/users';
+import { DOWNLOAD_QUOTA_MB, takeDownloadError, usersApi, useDownloads, type DownloadItem } from '@/api/users';
 import { Card, IconBox, IconButton, Notice, ProgressBar, Text, Toggle } from '@/components/ui';
 import { Row, Section } from '@/features/settings/Rows';
 import { useSettingsStore } from '@/store/settings';
@@ -18,6 +19,12 @@ export default function DownloadsScreen() {
   const { wifiOnly, setWifiOnly } = useSettingsStore();
   const list = q.data ?? [];
   const used = list.filter((d) => d.progress == null).reduce((a, d) => a + d.sizeMb, 0);
+
+  // Arka planda biten bir indirme bozuk ya da yarım kaldıysa bir kez haber ver.
+  useEffect(() => {
+    const err = takeDownloadError();
+    if (err) Alert.alert('İndirme tamamlanamadı', err);
+  }, [q.data]);
 
   const remove = (d: DownloadItem) =>
     Alert.alert(d.title, d.progress != null ? 'İndirme iptal edilsin mi?' : 'Bu ses cihazdan silinsin mi? İnternet varken tekrar dinleyebilirsin.', [

@@ -56,7 +56,7 @@ export function SectionActionsSheet({ section, docId, docTitle, onClose }: { sec
     if (!section) return;
     setBusy('download');
     try {
-      await usersApi.addDownload(section.title, subject);
+      await usersApi.addDownload({ docId, sectionId: section.id, title: section.title, subject });
       qc.invalidateQueries({ queryKey: ['downloads'] });
       onClose();
       Alert.alert('İndiriliyor', 'Ses indirilince Ayarlar › İndirilen sesler bölümünden internetsiz dinleyebilirsin.', [

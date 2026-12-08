@@ -3,10 +3,15 @@ import { apiConfig } from './config';
 import { mockDb } from './mockDb';
 import { mockSectionText } from './mockContent';
 import { splitSentences } from '@/lib/sentences';
+import { buildPlan, estimateTiming, type AudioPart, type AudioPlan, type PartTiming } from '@/lib/timing';
+import { offlineStore } from '@/lib/offline';
 import type { SectionContentDto, SectionNodeDto } from '@/types/api';
 
 export type SummaryLength = 'Short' | 'Medium' | 'Detailed';
 export type AudioResultDto = { audioId: string; url: string; voice: string; speed: number; durationSeconds: number; fromCache: boolean };
+/** Hafta 7–8 parçalı ses: her parça kendi zamanlamasıyla gelir. Eski tek dosyalı yanıt da desteklenir. */
+export type AudioPartDto = { index: number; url: string; durationMs: number; timing?: PartTiming | null };
+export type SectionAudioDto = AudioResultDto & { parts?: AudioPartDto[] | null; timing?: PartTiming | null };
 export type SummaryDto = { id: string; documentId: string; sectionId: string | null; length: SummaryLength; content: string; createdAt: string };
 export type VoiceDto = { id: string; name: string; gender: string; locale: string };
 
@@ -44,6 +49,13 @@ const mock = {
     const n = Math.max(1, Math.min(s.length, Math.round(s.length * SUMMARY_RATIO[length] * 2.5)));
     return { id: `${sectionId}-${length}`, documentId: docId, sectionId, length, content: s.slice(0, n).join(' '), createdAt: new Date().toISOString() };
   },
+  /**
+   * Bölümün çalınacak sesi. Örnek veride sunucu sesi yok: indirilmiş bir kopya da yoksa null döner,
+   * oynatıcı da cihazın Türkçe sesine (expo-speech) düşer.
+   */
+  async audioPlan(_docId: string, sectionId: string, _voice: string, _speed: number): Promise<AudioPlan | null> {
+    return offlineStore.planFor(sectionId);
+  },
   async saveProgress(_docId: string, _sectionId: string, _seconds: number) {},
   async updatePreferences(_voice: string, _speed: number) {
     await wait(300);
@@ -56,7 +68,25 @@ const real = {
   summary: async (docId: string, sectionId: string, length: SummaryLength) =>
     (await api.post<SummaryDto>(`/documents/${docId}/sections/${sectionId}/summary`, { length })).data,
   audio: async (docId: string, sectionId: string, voice: string, speed: number) =>
-    (await api.get<AudioResultDto>(`/documents/${docId}/sections/${sectionId}/audio`, { params: { voice, speed } })).data,
+    (await api.get<SectionAudioDto>(`/documents/${docId}/sections/${sectionId}/audio`, { params: { voice, speed } })).data,
+  /** Önce indirilmiş kopya (çevrimdışı), yoksa sunucudaki ses. Hız oynatıcıda uygulanır, ses 1.0 hızında istenir. */
+  async audioPlan(docId: string, sectionId: string, voice: string, _speed: number): Promise<AudioPlan | null> {
+    const local = await offlineStore.planFor(sectionId);
+    if (local) return local;
+    const a = (await api.get<SectionAudioDto>(`/documents/${docId}/sections/${sectionId}/audio`, { params: { voice, speed: 1 } })).data;
+    const toAbs = (u: string) => (/^https?:|^file:/.test(u) ? u : `${apiConfig.baseUrl}${u.startsWith('/') ? '' : '/'}${u}`);
+    let parts: AudioPart[];
+    if (a.parts?.length) {
+      parts = a.parts
+        .sort((x, y) => x.index - y.index)
+        .map((p) => ({ uri: toAbs(p.url), durationMs: p.durationMs, timing: p.timing ?? estimateTiming([], p.durationMs) }));
+    } else {
+      const durationMs = Math.round(a.durationSeconds * 1000);
+      const { content } = (await api.get<SectionContentDto>(`/documents/${docId}/sections/${sectionId}`)).data;
+      parts = [{ uri: toAbs(a.url), durationMs, timing: a.timing ?? estimateTiming(splitSentences(content), durationMs) }];
+    }
+    return buildPlan(parts);
+  },
   saveProgress: async (docId: string, sectionId: string, seconds: number) => {
     await api.put(`/documents/${docId}/progress`, { sectionId, positionSeconds: Math.round(seconds) });
   },

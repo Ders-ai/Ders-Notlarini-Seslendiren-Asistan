@@ -59,7 +59,7 @@ function mockAuth(email: string, fullName = 'Dilara Ertuğrul'): AuthResponse {
   };
   return {
     accessToken: 'mock-access',
-    accessTokenExpiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+    accessTokenExpiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
     refreshToken: 'mock-refresh',
     user,
   };
