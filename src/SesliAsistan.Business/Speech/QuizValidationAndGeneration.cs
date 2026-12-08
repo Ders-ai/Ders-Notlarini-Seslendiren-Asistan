@@ -121,15 +121,37 @@ public class MockQuizGenerator : IQuizGenerator
 
 public class GroqQuizGenerator : IQuizGenerator
 {
+    private const string Endpoint = "https://api.groq.com/openai/v1/chat/completions";
+
+    /// <summary>429 / 5xx yanıtlarında yapılacak en fazla deneme (üstel geri çekilme: 1 sn, 2 sn, 4 sn).</summary>
+    public const int MaxAttempts = 3;
+
+    /// <summary>Doğrulamadan geçen soru sayısı istenenden azsa eksik kadar yapılacak ek istek sayısı.</summary>
+    public const int MaxTopUpRounds = 2;
+
+    private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(10);
+
     private readonly HttpClient _http;
     private readonly IQuizValidator _validator;
     private readonly ILogger<GroqQuizGenerator> _logger;
+    private readonly Func<TimeSpan, CancellationToken, Task> _delay;
 
     public GroqQuizGenerator(HttpClient http, IQuizValidator validator, ILogger<GroqQuizGenerator> logger)
+        : this(http, validator, logger, Task.Delay)
+    {
+    }
+
+    /// <summary>Testlerde beklemeyi atlamak için bekleme fonksiyonu dışarıdan verilebilir.</summary>
+    internal GroqQuizGenerator(
+        HttpClient http,
+        IQuizValidator validator,
+        ILogger<GroqQuizGenerator> logger,
+        Func<TimeSpan, CancellationToken, Task> delay)
     {
         _http = http;
         _validator = validator;
         _logger = logger;
+        _delay = delay;
     }
 
     public async Task<IReadOnlyList<QuizQuestionGeneratedDto>> GenerateAsync(string sectionText, int count, CancellationToken ct = default)
@@ -146,7 +168,41 @@ public class GroqQuizGenerator : IQuizGenerator
 
         try
         {
-            var systemPrompt = @"Sen Türkçe ders notlarını analiz eden bir eğitim yapay zekasısın.
+            var accepted = new List<QuizQuestionGeneratedDto>();
+            var seenQuestions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            // İlk istek + eksik kalan sorular için en fazla MaxTopUpRounds ek istek
+            for (int round = 0; round <= MaxTopUpRounds && accepted.Count < count; round++)
+            {
+                var missing = count - accepted.Count;
+                var batch = await RequestValidQuestionsAsync(sectionText, missing, seenQuestions, ct);
+                if (batch is null) break; // servis kullanılamıyor
+
+                foreach (var q in batch)
+                {
+                    if (accepted.Count >= count) break;
+                    if (seenQuestions.Add(q.QuestionText.Trim())) accepted.Add(q);
+                }
+
+                if (accepted.Count < count)
+                    _logger.LogInformation("Groq: {Accepted}/{Count} soru doğrulandı, eksik sorular için tekrar isteniyor.", accepted.Count, count);
+            }
+
+            return accepted.Count > 0 ? accepted : await new MockQuizGenerator().GenerateAsync(sectionText, count, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            // HttpClient zaman aşımı da OperationCanceledException fırlatır; yalnızca gerçek iptal dışarı taşınır
+            _logger.LogError(ex, "Groq soru üretimi sırasında istisna oluştu; sahte üreticiye geçiliyor.");
+            return await new MockQuizGenerator().GenerateAsync(sectionText, count, ct);
+        }
+    }
+
+    /// <summary>Tek bir üretim isteği yapar ve şema + dayanak kontrolünden geçen soruları döner. Servis hatasında null.</summary>
+    private async Task<List<QuizQuestionGeneratedDto>?> RequestValidQuestionsAsync(
+        string sectionText, int count, IReadOnlyCollection<string> alreadyAsked, CancellationToken ct)
+    {
+        var systemPrompt = @"Sen Türkçe ders notlarını analiz eden bir eğitim yapay zekasısın.
 Sana verilen metne dayanarak çoktan seçmeli test soruları üret.
 KURALLAR:
 1. YALNIZCA verilen metindeki bilgilere dayan. Metinde olmayan hiçbir bilgi ekleme.
@@ -165,65 +221,93 @@ KURALLAR:
   ]
 }";
 
-            var userPrompt = $"Bölüm Metni:\n{sectionText}\n\nLütfen yukarıdaki metinden {count} adet çoktan seçmeli soru üret.";
+        var userPrompt = $"Bölüm Metni:\n{sectionText}\n\nLütfen yukarıdaki metinden {count} adet çoktan seçmeli soru üret.";
+        if (alreadyAsked.Count > 0)
+            userPrompt += "\nŞu sorulardan farklı sorular üret:\n- " + string.Join("\n- ", alreadyAsked);
 
-            var requestBody = new
-            {
-                model = "llama-3.3-70b-versatile",
-                messages = new[]
-                {
-                    new { role = "system", content = systemPrompt },
-                    new { role = "user", content = userPrompt }
-                },
-                response_format = new { type = "json_object" },
-                temperature = 0.3
-            };
-
-            var response = await _http.PostAsJsonAsync("https://api.groq.com/openai/v1/chat/completions", requestBody, ct);
-            if (!response.IsSuccessStatusCode)
-            {
-                _logger.LogError("Groq API hatası: {StatusCode}", response.StatusCode);
-                return await new MockQuizGenerator().GenerateAsync(sectionText, count, ct);
-            }
-
-            var jsonString = await response.Content.ReadAsStringAsync(ct);
-            using var doc = JsonDocument.Parse(jsonString);
-            var content = doc.RootElement
-                .GetProperty("choices")[0]
-                .GetProperty("message")
-                .GetProperty("content")
-                .GetString();
-
-            if (string.IsNullOrWhiteSpace(content))
-                return await new MockQuizGenerator().GenerateAsync(sectionText, count, ct);
-
-            using var contentDoc = JsonDocument.Parse(content);
-            var questionsList = new List<QuizQuestionGeneratedDto>();
-
-            if (contentDoc.RootElement.TryGetProperty("questions", out var questionsArray))
-            {
-                foreach (var qEl in questionsArray.EnumerateArray())
-                {
-                    var qText = qEl.GetProperty("questionText").GetString() ?? "";
-                    var opts = qEl.GetProperty("options").EnumerateArray().Select(o => o.GetString() ?? "").ToList();
-                    var corrIdx = qEl.GetProperty("correctOptionIndex").GetInt32();
-                    var exp = qEl.TryGetProperty("explanation", out var expEl) ? expEl.GetString() : null;
-
-                    var qDto = new QuizQuestionGeneratedDto(qText, opts, corrIdx, exp);
-                    var val = _validator.ValidateQuestion(qDto, sectionText);
-                    if (val.IsValid)
-                    {
-                        questionsList.Add(qDto);
-                    }
-                }
-            }
-
-            return questionsList.Count > 0 ? questionsList : await new MockQuizGenerator().GenerateAsync(sectionText, count, ct);
-        }
-        catch (Exception ex)
+        var requestBody = new
         {
-            _logger.LogError(ex, "Groq soru üretimi sırasında istisna oluştu; sahte üreticiye geçiliyor.");
-            return await new MockQuizGenerator().GenerateAsync(sectionText, count, ct);
+            model = "llama-3.3-70b-versatile",
+            messages = new[]
+            {
+                new { role = "system", content = systemPrompt },
+                new { role = "user", content = userPrompt }
+            },
+            response_format = new { type = "json_object" },
+            temperature = 0.3
+        };
+
+        var jsonString = await PostWithRetryAsync(requestBody, ct);
+        if (jsonString is null) return null;
+
+        using var doc = JsonDocument.Parse(jsonString);
+        var content = doc.RootElement
+            .GetProperty("choices")[0]
+            .GetProperty("message")
+            .GetProperty("content")
+            .GetString();
+
+        var valid = new List<QuizQuestionGeneratedDto>();
+        if (string.IsNullOrWhiteSpace(content)) return valid;
+
+        using var contentDoc = JsonDocument.Parse(content);
+        if (!contentDoc.RootElement.TryGetProperty("questions", out var questionsArray) ||
+            questionsArray.ValueKind != JsonValueKind.Array)
+            return valid;
+
+        foreach (var qEl in questionsArray.EnumerateArray())
+        {
+            // Eksik alanlı soru tüm yanıtı geçersiz kılmaz, yalnızca o soru elenir
+            if (!qEl.TryGetProperty("questionText", out var textEl) ||
+                !qEl.TryGetProperty("options", out var optsEl) || optsEl.ValueKind != JsonValueKind.Array ||
+                !qEl.TryGetProperty("correctOptionIndex", out var idxEl) || !idxEl.TryGetInt32(out var corrIdx))
+                continue;
+
+            var qText = textEl.GetString() ?? "";
+            var opts = optsEl.EnumerateArray().Select(o => o.ValueKind == JsonValueKind.String ? o.GetString() ?? "" : "").ToList();
+            var exp = qEl.TryGetProperty("explanation", out var expEl) && expEl.ValueKind == JsonValueKind.String ? expEl.GetString() : null;
+
+            var qDto = new QuizQuestionGeneratedDto(qText, opts, corrIdx, exp);
+            if (_validator.ValidateQuestion(qDto, sectionText).IsValid)
+                valid.Add(qDto);
         }
+
+        return valid;
+    }
+
+    /// <summary>
+    /// İsteği gönderir; 429 (kota) ve 5xx yanıtlarında üstel geri çekilmeyle en fazla MaxAttempts kez dener.
+    /// Retry-After başlığı varsa (en fazla 10 sn) ona uyar. Başarısızlıkta null döner.
+    /// </summary>
+    private async Task<string?> PostWithRetryAsync(object requestBody, CancellationToken ct)
+    {
+        var delay = TimeSpan.FromSeconds(1);
+
+        for (int attempt = 1; attempt <= MaxAttempts; attempt++)
+        {
+            using var response = await _http.PostAsJsonAsync(Endpoint, requestBody, ct);
+            if (response.IsSuccessStatusCode)
+                return await response.Content.ReadAsStringAsync(ct);
+
+            var status = (int)response.StatusCode;
+            var retryable = status == 429 || status >= 500;
+            if (!retryable || attempt == MaxAttempts)
+            {
+                _logger.LogError("Groq API hatası: {StatusCode} (deneme {Attempt}/{Max})", response.StatusCode, attempt, MaxAttempts);
+                return null;
+            }
+
+            var wait = response.Headers.RetryAfter?.Delta ?? delay;
+            if (wait > MaxRetryDelay) wait = MaxRetryDelay;
+            if (wait < TimeSpan.Zero) wait = TimeSpan.Zero;
+
+            _logger.LogWarning("Groq {StatusCode} döndü; {Seconds} sn sonra yeniden denenecek (deneme {Attempt}/{Max}).",
+                status, wait.TotalSeconds, attempt, MaxAttempts);
+
+            await _delay(wait, ct);
+            delay *= 2;
+        }
+
+        return null;
     }
 }

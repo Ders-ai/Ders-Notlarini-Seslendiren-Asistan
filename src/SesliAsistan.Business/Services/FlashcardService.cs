@@ -21,6 +21,7 @@ public class FlashcardService : IFlashcardService
     private readonly ITtsService _ttsService;
     private readonly IUnitOfWork _uow;
     private readonly ILogger<FlashcardService> _logger;
+    private readonly ISharedContentAccess? _sharedAccess;
 
     public FlashcardService(
         IFlashcardDeckRepository decks,
@@ -31,7 +32,8 @@ public class FlashcardService : IFlashcardService
         IDefinitionMatcher definitionMatcher,
         ITtsService ttsService,
         IUnitOfWork uow,
-        ILogger<FlashcardService> logger)
+        ILogger<FlashcardService> logger,
+        ISharedContentAccess? sharedAccess = null)
     {
         _decks = decks;
         _cards = cards;
@@ -42,6 +44,7 @@ public class FlashcardService : IFlashcardService
         _ttsService = ttsService;
         _uow = uow;
         _logger = logger;
+        _sharedAccess = sharedAccess;
     }
 
     public async Task<FlashcardDeckDto> CreateFromSectionAsync(
@@ -129,7 +132,8 @@ public class FlashcardService : IFlashcardService
     public async Task<FlashcardDeckDto> GetDeckAsync(Guid userId, Guid deckId, CancellationToken ct = default)
     {
         var deck = await _decks.GetWithCardsAsync(deckId, ct);
-        if (deck is null || deck.OwnerId != userId)
+        // FG-7: Sahibi dışında, desteyi paylaşım kurallarına göre görebilen kullanıcılar da açabilir
+        if (deck is null || !await CanViewDeckAsync(userId, deck, ct))
             throw new NotFoundException("Deste bulunamadı.");
 
         return new FlashcardDeckDto(
@@ -179,13 +183,17 @@ public class FlashcardService : IFlashcardService
         CancellationToken ct = default)
     {
         var card = await _cards.Query().Include(c => c.Deck).FirstOrDefaultAsync(c => c.Id == cardId, ct);
-        if (card is null || card.Deck.OwnerId != userId)
+        if (card is null || !await CanViewDeckAsync(userId, card.Deck, ct))
             throw new NotFoundException("Kart bulunamadı.");
 
         var textToRead = side.Equals("back", StringComparison.OrdinalIgnoreCase) ? card.Back : card.Front;
 
-        // Kart metnini bölüm gibi sentezle
-        return await _ttsService.SynthesizeSectionAudioAsync(
-            userId, card.Deck.DocumentId, cardId, voice, speed, ct);
+        // Kartın seçilen yüzü seslendirilir; aynı metin daha önce üretildiyse ses önbellekten gelir
+        return await _ttsService.SynthesizeTextAudioAsync(card.Deck.DocumentId, textToRead, voice, speed, ct);
     }
+
+    private async Task<bool> CanViewDeckAsync(Guid userId, FlashcardDeck deck, CancellationToken ct) =>
+        deck.OwnerId == userId ||
+        (_sharedAccess is not null &&
+         await _sharedAccess.CanViewAsync(userId, SharedContentType.FlashcardDeck, deck.Id, deck.OwnerId, ct));
 }

@@ -1,6 +1,7 @@
 using FluentValidation;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using SesliAsistan.Business.Interfaces;
 using SesliAsistan.Business.Options;
 using SesliAsistan.Business.Services;
@@ -24,6 +25,10 @@ public static class BusinessServiceRegistration
         services.AddSingleton<IFileValidator, FileValidator>();
         services.AddSingleton<IFileStorage, LocalFileStorage>();
         services.AddSingleton<IDocumentProcessingQueue, DocumentProcessingQueue>();
+        services.AddSingleton<IQuizGenerationQueue, QuizGenerationQueue>();
+        services.AddSingleton<IAudioUrlSigner, AudioUrlSigner>();
+        // API katmanı SignalR uygulamasını kaydeder; kaydedilmezse bildirimler yalnızca veritabanına yazılır
+        services.TryAddSingleton<INotificationPublisher>(NullNotificationPublisher.Instance);
         services.AddSingleton<IEmailSender, LoggerEmailSender>();
         services.AddSingleton<ITextRankSummarizer, SesliAsistan.Business.Speech.TextRankSummarizer>();
         services.AddSingleton<SesliAsistan.Business.Speech.IKeyTermExtractor, SesliAsistan.Business.Speech.KeyTermExtractor>();
@@ -53,6 +58,14 @@ public static class BusinessServiceRegistration
         services.AddScoped<ISummaryService, SummaryService>();
         services.AddScoped<IFlashcardService, FlashcardService>();
         services.AddScoped<IQuizService, QuizService>();
+        services.AddScoped<IFriendshipService, FriendshipService>();
+        services.AddScoped<IShareAccessHandler, ShareAccessHandler>();
+        services.AddScoped<ISharedContentAccess, SharedContentAccess>();
+        services.AddScoped<IShareService, ShareService>();
+        services.AddScoped<IFeedService, FeedService>();
+        services.AddScoped<IStudyGroupService, StudyGroupService>();
+        services.AddScoped<INotificationService, NotificationService>();
+        services.AddScoped<IModerationService, ModerationService>();
         return services;
     }
 }

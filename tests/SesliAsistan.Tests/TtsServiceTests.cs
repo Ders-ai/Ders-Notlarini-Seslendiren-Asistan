@@ -131,6 +131,84 @@ public class TtsServiceTests
         length.Should().BeGreaterThan(0);
     }
 
+    private class ConcurrencyTrackingProvider : ITtsProvider
+    {
+        private int _current;
+        public int MaxConcurrent { get; private set; }
+        public int CallCount;
+
+        public async Task<byte[]> SynthesizeAsync(string ssml, string voice, decimal speed, CancellationToken ct = default)
+        {
+            Interlocked.Increment(ref CallCount);
+            var now = Interlocked.Increment(ref _current);
+            lock (this) { if (now > MaxConcurrent) MaxConcurrent = now; }
+            await Task.Delay(40, ct);
+            Interlocked.Decrement(ref _current);
+            // Birleştirme sırasını doğrulamak için parçanın SSML metni geri döndürülür
+            return System.Text.Encoding.UTF8.GetBytes(ssml);
+        }
+    }
+
+    [Fact]
+    public async Task SynthesizeSectionAudio_UzunBolum_EnFazla3ParcaAyniAndaUretilirVeSiraKorunur()
+    {
+        await using var db = TestHelpers.CreateDb();
+        var (user, doc, section) = await SeedDocumentAsync(db);
+
+        // ~20.000 karakterlik bölüm: 3.000 karakterlik sınırla en az 7 parçaya bölünür
+        section.Content = string.Join(" ", Enumerable.Range(1, 400)
+            .Select(i => $"Bu bölümdeki {i:D4} numaralı cümle örnek bir açıklama içermektedir."));
+        await db.SaveChangesAsync();
+
+        var provider = new ConcurrencyTrackingProvider();
+        var storage = new TestStorage();
+        var sut = TestHelpers.CreateTtsService(db, provider, storage);
+
+        var result = await sut.SynthesizeSectionAudioAsync(user.Id, doc.Id, section.Id, "tr-TR-EmelNeural", 1.0m);
+
+        provider.CallCount.Should().BeGreaterThan(3);
+        provider.MaxConcurrent.Should().BeGreaterThan(1).And.BeLessOrEqualTo(3);
+
+        var (stream, _, _) = await sut.GetAudioStreamAsync(result.AudioId);
+        using var reader = new StreamReader(stream, System.Text.Encoding.UTF8);
+        var merged = await reader.ReadToEndAsync();
+        merged.IndexOf("0001 numaralı", StringComparison.Ordinal)
+            .Should().BeLessThan(merged.IndexOf("0200 numaralı", StringComparison.Ordinal));
+        merged.IndexOf("0200 numaralı", StringComparison.Ordinal)
+            .Should().BeLessThan(merged.IndexOf("0400 numaralı", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task SynthesizeSectionAudio_DonenBaglanti_SureliVeImzaliOlur()
+    {
+        await using var db = TestHelpers.CreateDb();
+        var (user, doc, section) = await SeedDocumentAsync(db);
+        var sut = TestHelpers.CreateTtsService(db);
+
+        var result = await sut.SynthesizeSectionAudioAsync(user.Id, doc.Id, section.Id, null, null);
+
+        result.Url.Should().StartWith($"/api/v1/audio/{result.AudioId}?expires=");
+        result.Url.Should().Contain("&sig=");
+    }
+
+    [Fact]
+    public async Task SynthesizeTextAudio_AyniMetinIkinciKez_OnbellektenGelir()
+    {
+        await using var db = TestHelpers.CreateDb();
+        var (_, doc, _) = await SeedDocumentAsync(db);
+
+        var provider = new TrackingTtsProvider();
+        var sut = TestHelpers.CreateTtsService(db, provider);
+
+        var first = await sut.SynthesizeTextAudioAsync(doc.Id, "Normalizasyon", null, null);
+        var second = await sut.SynthesizeTextAudioAsync(doc.Id, "Normalizasyon", null, null);
+
+        first.FromCache.Should().BeFalse();
+        second.FromCache.Should().BeTrue();
+        second.AudioId.Should().Be(first.AudioId);
+        provider.CallCount.Should().Be(1);
+    }
+
     [Fact]
     public async Task SynthesizeSectionAudio_NonExistentSection_ThrowsNotFoundException()
     {

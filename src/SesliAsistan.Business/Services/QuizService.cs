@@ -21,8 +21,13 @@ public class QuizService : IQuizService
     private readonly IQuizGenerator _quizGenerator;
     private readonly IUnitOfWork _uow;
     private readonly ILogger<QuizService> _logger;
+    private readonly IQuizGenerationQueue? _queue;
+    private readonly ISharedContentAccess? _sharedAccess;
 
     public const int MaxDailyQuizzesPerUser = 10;
+
+    /// <summary>Bu süreden uzun "Pending" kalan test (ör. sunucu yeniden başladı) başarısız sayılır.</summary>
+    public static readonly TimeSpan PendingTimeout = TimeSpan.FromMinutes(5);
 
     public QuizService(
         IQuizRepository quizzes,
@@ -32,7 +37,9 @@ public class QuizService : IQuizService
         IGenericRepository<DocumentSection> sections,
         IQuizGenerator quizGenerator,
         IUnitOfWork uow,
-        ILogger<QuizService> logger)
+        ILogger<QuizService> logger,
+        IQuizGenerationQueue? queue = null,
+        ISharedContentAccess? sharedAccess = null)
     {
         _quizzes = quizzes;
         _questions = questions;
@@ -42,6 +49,8 @@ public class QuizService : IQuizService
         _quizGenerator = quizGenerator;
         _uow = uow;
         _logger = logger;
+        _queue = queue;
+        _sharedAccess = sharedAccess;
     }
 
     public async Task<QuizDetailDto> CreateQuizAsync(Guid userId, Guid documentId, CreateQuizRequest request, CancellationToken ct = default)
@@ -55,8 +64,7 @@ public class QuizService : IQuizService
         if (todayCount >= MaxDailyQuizzesPerUser)
             throw new BusinessValidationException("Quota", $"Günlük test üretim sınırına ({MaxDailyQuizzesPerUser} test) ulaştınız. Lütfen yarın tekrar deneyin.");
 
-        string sectionText = string.Empty;
-        string defaultTitle = "Bölüm Testi";
+        string defaultTitle;
 
         if (request.SectionId.HasValue)
         {
@@ -65,17 +73,10 @@ public class QuizService : IQuizService
             if (section is null)
                 throw new NotFoundException("Bölüm bulunamadı.");
 
-            sectionText = section.Content ?? string.Empty;
             defaultTitle = $"{section.Title} Testi";
         }
         else
         {
-            var sections = await _sections.Query()
-                .Where(s => s.DocumentId == documentId)
-                .OrderBy(s => s.OrderIndex)
-                .ToListAsync(ct);
-
-            sectionText = string.Join("\n\n", sections.Select(s => s.Content).Where(c => !string.IsNullOrEmpty(c)));
             defaultTitle = $"{doc.Title} Genel Testi";
         }
 
@@ -89,19 +90,62 @@ public class QuizService : IQuizService
             Privacy = PrivacyLevel.Private
         };
 
+        await _quizzes.AddAsync(quiz, ct);
+        await _uow.SaveChangesAsync(ct);
+
+        int questionCount = Math.Clamp(request.QuestionCount, 1, 15);
+
+        if (_queue is not null)
+        {
+            // Asenkron üretim: istek hemen "Pending" durumuyla döner (202), istemci durumu GET ile izler
+            await _queue.EnqueueAsync(new QuizGenerationJob(quiz.Id, questionCount), ct);
+            return MapToDetailDto(quiz);
+        }
+
+        // Kuyruk yoksa (ör. birim testleri) aynı üretim adımı istek içinde çalıştırılır
+        await GenerateQuestionsAsync(quiz.Id, questionCount, ct);
+        return MapToDetailDto(quiz);
+    }
+
+    public async Task GenerateQuestionsAsync(Guid quizId, int questionCount, CancellationToken ct = default)
+    {
+        var quiz = await _quizzes.GetWithQuestionsAsync(quizId, ct);
+        if (quiz is null || quiz.Status != QuizStatus.Pending)
+            return;
+
+        // Kimliği önceden atanmış yeni soruların "eklenecek" olarak izlenmesi için açıkça eklenir.
+        // (Kayıtlı bir testin koleksiyonuna doğrudan eklenen kimlikli varlığı EF Core mevcut kayıt sanıp güncellemeye çalışır.)
+        var newQuestions = new List<QuizQuestion>();
+
         try
         {
-            int requestedCount = Math.Clamp(request.QuestionCount, 1, 15);
-            var generated = await _quizGenerator.GenerateAsync(sectionText, requestedCount, ct);
+            string sectionText;
+            if (quiz.SectionId.HasValue)
+            {
+                var section = await _sections.Query()
+                    .FirstOrDefaultAsync(s => s.Id == quiz.SectionId.Value && s.DocumentId == quiz.DocumentId, ct);
+                sectionText = section?.Content ?? string.Empty;
+            }
+            else
+            {
+                var sections = await _sections.Query()
+                    .Where(s => s.DocumentId == quiz.DocumentId)
+                    .OrderBy(s => s.OrderIndex)
+                    .ToListAsync(ct);
+
+                sectionText = string.Join("\n\n", sections.Select(s => s.Content).Where(c => !string.IsNullOrEmpty(c)));
+            }
+
+            var generated = await _quizGenerator.GenerateAsync(sectionText, Math.Clamp(questionCount, 1, 15), ct);
+            if (generated.Count == 0)
+                throw new InvalidOperationException("Metinden soru üretilemedi.");
 
             int order = 0;
-            var random = new Random();
-
             foreach (var g in generated)
             {
                 // Seçenekleri rastgele karıştır (shuffle) ve yeni doğru indeksi hesapla
                 var originalCorrect = g.Options[g.CorrectOptionIndex];
-                var shuffledOptions = g.Options.OrderBy(_ => random.Next()).ToList();
+                var shuffledOptions = g.Options.OrderBy(_ => Random.Shared.Next()).ToList();
                 var newCorrectIndex = shuffledOptions.IndexOf(originalCorrect);
 
                 var question = new QuizQuestion
@@ -114,29 +158,39 @@ public class QuizService : IQuizService
                     OrderIndex = order++
                 };
 
-                quiz.Questions.Add(question);
+                await _questions.AddAsync(question, ct);
+                newQuestions.Add(question);
             }
 
             quiz.Status = QuizStatus.Ready;
-            await _quizzes.AddAsync(quiz, ct);
             await _uow.SaveChangesAsync(ct);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             _logger.LogError(ex, "Test oluşturulurken hata meydana geldi: {QuizId}", quiz.Id);
+            // Kaydedilemeyen yeni sorular izlemeden çıkarılır; test soru olmadan "Failed" olarak kaydedilir
+            foreach (var question in newQuestions)
+            {
+                _questions.Remove(question);
+                quiz.Questions.Remove(question);
+            }
             quiz.Status = QuizStatus.Failed;
-            await _quizzes.AddAsync(quiz, ct);
             await _uow.SaveChangesAsync(ct);
         }
-
-        return MapToDetailDto(quiz);
     }
 
     public async Task<QuizDetailDto> GetQuizAsync(Guid userId, Guid quizId, CancellationToken ct = default)
     {
         var quiz = await _quizzes.GetWithQuestionsAsync(quizId, ct);
-        if (quiz is null || quiz.OwnerId != userId)
+        if (quiz is null || !await CanViewQuizAsync(userId, quiz, ct))
             throw new NotFoundException("Test bulunamadı.");
+
+        // Sunucu yeniden başladığında kuyrukta kalan test sonsuza dek "Pending" görünmesin
+        if (quiz.Status == QuizStatus.Pending && quiz.CreatedAt < DateTime.UtcNow - PendingTimeout)
+        {
+            quiz.Status = QuizStatus.Failed;
+            await _uow.SaveChangesAsync(ct);
+        }
 
         return MapToDetailDto(quiz);
     }
@@ -148,8 +202,11 @@ public class QuizService : IQuizService
         CancellationToken ct = default)
     {
         var quiz = await _quizzes.GetWithQuestionsAsync(quizId, ct);
-        if (quiz is null || quiz.OwnerId != userId)
+        if (quiz is null || !await CanViewQuizAsync(userId, quiz, ct))
             throw new NotFoundException("Test bulunamadı.");
+
+        if (quiz.Status != QuizStatus.Ready)
+            throw new BusinessValidationException("Quiz", "Test henüz hazır değil.");
 
         var submissionDict = request.Answers?.ToDictionary(a => a.QuestionId, a => a.SelectedOptionIndex)
                              ?? new Dictionary<Guid, int>();
@@ -197,7 +254,7 @@ public class QuizService : IQuizService
     public async Task<IReadOnlyList<QuizAttemptHistoryDto>> GetAttemptsHistoryAsync(Guid userId, Guid quizId, CancellationToken ct = default)
     {
         var quiz = await _quizzes.GetByIdAsync(quizId, ct);
-        if (quiz is null || quiz.OwnerId != userId)
+        if (quiz is null || !await CanViewQuizAsync(userId, quiz, ct))
             throw new NotFoundException("Test bulunamadı.");
 
         var history = await _attempts.GetHistoryByQuizAsync(quizId, userId, ct);
@@ -211,6 +268,12 @@ public class QuizService : IQuizService
             h.TotalQuestions > 0 ? (int)Math.Round((double)h.CorrectCount * 100 / h.TotalQuestions) : 0,
             h.CompletedAt)).ToList();
     }
+
+    /// <summary>FG-7: Sahibi dışında, testi paylaşım kurallarına göre görebilen kullanıcılar da çözebilir.</summary>
+    private async Task<bool> CanViewQuizAsync(Guid userId, Quiz quiz, CancellationToken ct) =>
+        quiz.OwnerId == userId ||
+        (_sharedAccess is not null &&
+         await _sharedAccess.CanViewAsync(userId, SharedContentType.Quiz, quiz.Id, quiz.OwnerId, ct));
 
     private static QuizDetailDto MapToDetailDto(Quiz quiz)
     {
