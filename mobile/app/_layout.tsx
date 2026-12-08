@@ -1,4 +1,4 @@
-import { Fraunces_600SemiBold } from '@expo-google-fonts/fraunces';
+import { Fraunces_500Medium, Fraunces_600SemiBold } from '@expo-google-fonts/fraunces';
 import { Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold } from '@expo-google-fonts/manrope';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
@@ -32,6 +32,7 @@ export default function RootLayout() {
   const [minDone, setMinDone] = useState(false);
   const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000 } } }));
   const [fontsLoaded, fontError] = useFonts({
+    Fraunces_500Medium,
     Fraunces_600SemiBold,
     Manrope_400Regular,
     Manrope_500Medium,
