@@ -21,6 +21,7 @@ export const VOICES: VoiceDto[] = [
   { id: 'tr-TR-AhmetNeural', name: 'Ahmet', gender: 'Erkek', locale: 'tr-TR' },
 ];
 export const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+const LENGTH_CODE: Record<SummaryLength, number> = { Short: 1, Medium: 2, Detailed: 3 };
 /** TextRank özet oranları (FG-4): kısa %10, orta %20, detaylı %35. */
 export const SUMMARY_RATIO: Record<SummaryLength, number> = { Short: 0.1, Medium: 0.2, Detailed: 0.35 };
 
@@ -65,8 +66,14 @@ const mock = {
 // Gerçek uç noktalar: DocumentsController, SummariesController, UsersController.
 const real = {
   section: async (docId: string, sectionId: string) => (await api.get<SectionContentDto>(`/documents/${docId}/sections/${sectionId}`)).data,
-  summary: async (docId: string, sectionId: string, length: SummaryLength) =>
-    (await api.post<SummaryDto>(`/documents/${docId}/sections/${sectionId}/summary`, { length })).data,
+  // Backend enum'ları sayı bekler/döner: Short = 1, Medium = 2, Detailed = 3.
+  summary: async (docId: string, sectionId: string, length: SummaryLength) => {
+    const { data } = await api.post<Omit<SummaryDto, 'length'> & { length: number | SummaryLength }>(`/documents/${docId}/sections/${sectionId}/summary`, {
+      length: LENGTH_CODE[length],
+    });
+    const back = (Object.keys(LENGTH_CODE) as SummaryLength[]).find((k) => LENGTH_CODE[k] === data.length) ?? length;
+    return { ...data, length: typeof data.length === 'string' ? data.length : back } as SummaryDto;
+  },
   audio: async (docId: string, sectionId: string, voice: string, speed: number) =>
     (await api.get<SectionAudioDto>(`/documents/${docId}/sections/${sectionId}/audio`, { params: { voice, speed } })).data,
   /** Önce indirilmiş kopya (çevrimdışı), yoksa sunucudaki ses. Hız oynatıcıda uygulanır, ses 1.0 hızında istenir. */

@@ -64,20 +64,33 @@ api.interceptors.request.use(async (config) => {
 
 api.interceptors.response.use(undefined, async (error: AxiosError) => {
   const cfg = error.config as (typeof error.config & { _retried?: boolean }) | undefined;
-  if (error.response?.status !== 401 || !cfg || cfg._retried || isAuthCall(cfg.url)) throw error;
-  cfg._retried = true;
-  const token = await refreshSession();
-  if (!token) throw error;
-  cfg.headers.Authorization = `Bearer ${token}`;
-  return api.request(cfg);
+  if (error.response?.status === 401 && cfg && !cfg._retried && !isAuthCall(cfg.url)) {
+    cfg._retried = true;
+    const token = await refreshSession();
+    if (token) {
+      cfg.headers.Authorization = `Bearer ${token}`;
+      return api.request(cfg);
+    }
+  }
+  // Ekranlar e.message gösteriyor: İngilizce "Request failed with status code 403" yerine sunucunun Türkçe mesajı.
+  error.message = errorMessage(error);
+  throw error;
 });
 
 /** Backend'in hata gövdesinden kullanıcıya gösterilecek Türkçe mesajı çıkarır. */
 export function errorMessage(error: unknown): string {
   if (error instanceof AxiosError) {
     if (!error.response) return 'Sunucuya ulaşılamadı. İnternet bağlantını kontrol et.';
-    const data = error.response.data as { message?: string; title?: string } | undefined;
-    return data?.message ?? data?.title ?? 'Beklenmeyen bir hata oluştu.';
+    const data = error.response.data as { message?: string; title?: string; detail?: string; errors?: Record<string, string[]> } | undefined;
+    const first = data?.errors ? Object.values(data.errors).flat()[0] : undefined;
+    const byStatus: Record<number, string> = {
+      403: 'Bu işlem için yetkin yok.',
+      404: 'Aradığın kayıt bulunamadı.',
+      409: 'Bu işlem şu an yapılamıyor; kayıt zaten var ya da değişmiş.',
+      413: 'Dosya çok büyük (en fazla 20 MB).',
+      429: 'Çok fazla deneme yapıldı. Biraz sonra tekrar dene.',
+    };
+    return data?.detail ?? data?.message ?? first ?? byStatus[error.response.status] ?? (error.response.status >= 500 ? 'Sunucuda bir sorun oluştu. Biraz sonra tekrar dene.' : data?.title ?? 'Beklenmeyen bir hata oluştu.');
   }
   return 'Beklenmeyen bir hata oluştu.';
 }
