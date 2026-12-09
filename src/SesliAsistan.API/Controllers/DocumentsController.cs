@@ -80,6 +80,17 @@ public class DocumentsController : ControllerBase
         Guid id, Guid sectionId, [FromQuery] string? voice = null, [FromQuery] decimal? speed = null, CancellationToken ct = default) =>
         Ok(await _tts.SynthesizeSectionAudioAsync(User.GetUserId(), id, sectionId, voice, speed, ct));
 
+    /// <summary>
+    /// FG-3: Uzun bölümün sesini parça parça hazırlar. İlk parça hazır olur olmaz çalınabilir; hazır olmayan parçalar
+    /// arka planda üretilir, istemci <c>isComplete</c> true olana kadar bu uç noktayı tekrar sorgular.
+    /// </summary>
+    [HttpGet("{id:guid}/sections/{sectionId:guid}/audio/parts")]
+    [ProducesResponseType<SectionAudioPartsDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<SectionAudioPartsDto>> GetSectionAudioParts(
+        Guid id, Guid sectionId, [FromQuery] string? voice = null, [FromQuery] decimal? speed = null, CancellationToken ct = default) =>
+        Ok(await _tts.GetSectionAudioPartsAsync(User.GetUserId(), id, sectionId, voice, speed, ct));
+
     /// <summary>FG-4: Bölüm için TextRank algoritmasıyla kısa/orta/detaylı sesli özet üretir.</summary>
     [HttpPost("{id:guid}/sections/{sectionId:guid}/summary")]
     [ProducesResponseType<SummaryDto>(StatusCodes.Status200OK)]

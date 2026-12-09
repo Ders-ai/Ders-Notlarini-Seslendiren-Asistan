@@ -58,9 +58,11 @@ internal static class TestHelpers
             new ForgotPasswordRequestValidator(),
             new ResetPasswordRequestValidator(),
             MsOptions.Create(Jwt),
-            NullLogger<AuthService>.Instance);
+            NullLogger<AuthService>.Instance,
+            new DeviceTokenRepository(db));
 
-    public static TtsService CreateTtsService(AppDbContext db, ITtsProvider? ttsProvider = null, IFileStorage? storage = null) =>
+    public static TtsService CreateTtsService(
+        AppDbContext db, ITtsProvider? ttsProvider = null, IFileStorage? storage = null, IAudioPartQueue? partQueue = null) =>
         new(new AudioAssetRepository(db),
             new DocumentRepository(db),
             new GenericRepository<Entities.Entities.DocumentSection>(db),
@@ -70,7 +72,8 @@ internal static class TestHelpers
             new UnitOfWork(db),
             MsOptions.Create(Tts),
             NullLogger<TtsService>.Instance,
-            AudioSigner);
+            AudioSigner,
+            partQueue: partQueue);
 
     public static readonly AudioUrlSigner AudioSigner = new(MsOptions.Create(Jwt));
 

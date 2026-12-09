@@ -101,7 +101,21 @@ public class NotificationConfiguration : IEntityTypeConfiguration<Notification>
     {
         b.ToTable("notifications");
         b.Property(x => x.Title).HasMaxLength(150).IsRequired();
+        b.Property(x => x.Type).HasConversion<string>().HasMaxLength(30);
         b.HasIndex(x => new { x.UserId, x.IsRead });
+        b.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class DeviceTokenConfiguration : IEntityTypeConfiguration<DeviceToken>
+{
+    public void Configure(EntityTypeBuilder<DeviceToken> b)
+    {
+        b.ToTable("device_tokens");
+        b.Property(x => x.Token).HasMaxLength(200).IsRequired();
+        b.Property(x => x.Platform).HasMaxLength(20).IsRequired();
+        // Aynı cihaz anahtarı tek kayıtta tutulur; telefonda hesap değişirse kayıt yeni kullanıcıya geçer
+        b.HasIndex(x => x.Token).IsUnique();
         b.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
     }
 }
