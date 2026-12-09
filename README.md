@@ -2,6 +2,8 @@
 
 C# / .NET 9 Web API, N-Tier (katmanlı) mimari, PostgreSQL 16, Redis, SignalR.
 
+Tasarım belgeleri (gereksinim analizi, mimari ve ER diyagramları) [`docs/`](docs/README.md) klasöründedir.
+
 ## Katmanlar
 
 | Proje | Sorumluluk |
