@@ -154,6 +154,41 @@ namespace SesliAsistan.DataAccess.Migrations
                     b.ToTable("content_reports", (string)null);
                 });
 
+            modelBuilder.Entity("SesliAsistan.Entities.Entities.DeviceToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Platform")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Token")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Token")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("device_tokens", (string)null);
+                });
+
             modelBuilder.Entity("SesliAsistan.Entities.Entities.Document", b =>
                 {
                     b.Property<Guid>("Id")
@@ -287,6 +322,9 @@ namespace SesliAsistan.DataAccess.Migrations
                     b.Property<string>("Front")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<bool>("NeedsReview")
+                        .HasColumnType("boolean");
 
                     b.Property<int>("OrderIndex")
                         .HasColumnType("integer");
@@ -452,10 +490,18 @@ namespace SesliAsistan.DataAccess.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("TargetId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -839,6 +885,21 @@ namespace SesliAsistan.DataAccess.Migrations
                     b.Property<DateTime?>("LastLoginAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("NotifyFriendRequests")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("NotifyGroupShares")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("NotifyQuizReady")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("NotifyReportResults")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("NotifyReviewReminders")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -911,6 +972,17 @@ namespace SesliAsistan.DataAccess.Migrations
                     b.Navigation("Reporter");
 
                     b.Navigation("SharedContent");
+                });
+
+            modelBuilder.Entity("SesliAsistan.Entities.Entities.DeviceToken", b =>
+                {
+                    b.HasOne("SesliAsistan.Entities.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("SesliAsistan.Entities.Entities.Document", b =>

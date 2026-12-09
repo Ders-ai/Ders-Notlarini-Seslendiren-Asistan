@@ -97,6 +97,9 @@ public interface ITtsService
 {
     Task<AudioResultDto> SynthesizeSectionAudioAsync(Guid userId, Guid documentId, Guid sectionId, string? voice, decimal? speed, CancellationToken ct = default);
     Task<AudioResultDto> SynthesizeSummaryAudioAsync(Guid userId, Guid summaryId, string? voice, decimal? speed, CancellationToken ct = default);
+    /// <summary>FG-3: Bölüm sesini parça parça hazırlar; ilk parça hemen üretilir, kalanlar arka plana aktarılır.</summary>
+    Task<SectionAudioPartsDto> GetSectionAudioPartsAsync(
+        Guid userId, Guid documentId, Guid sectionId, string? voice, decimal? speed, CancellationToken ct = default);
     /// <summary>FG-6: Bölüm dışındaki kısa metinleri (ör. bilgi kartı yüzü) seslendirir; yetki kontrolü çağırandadır.</summary>
     Task<AudioResultDto> SynthesizeTextAudioAsync(Guid documentId, string text, string? voice, decimal? speed, CancellationToken ct = default);
     Task<(Stream Stream, string ContentType, long FileLength)> GetAudioStreamAsync(Guid audioId, CancellationToken ct = default);
@@ -150,6 +153,21 @@ public interface IQuizService
     Task<QuizDetailDto> GetQuizAsync(Guid userId, Guid quizId, CancellationToken ct = default);
     Task<QuizAttemptResultDto> SubmitAttemptAsync(Guid userId, Guid quizId, SubmitQuizAttemptRequest request, CancellationToken ct = default);
     Task<IReadOnlyList<QuizAttemptHistoryDto>> GetAttemptsHistoryAsync(Guid userId, Guid quizId, CancellationToken ct = default);
+}
+
+/// <summary>Arka planda seslendirilecek bölüm parçası. Key: metin özeti + ses + hız (aynı parçanın iki kez üretilmemesi için).</summary>
+public record AudioPartJob(Guid DocumentId, string Text, string Voice, decimal Speed, string Key);
+
+/// <summary>FG-3: Uzun bölümlerin kalan ses parçalarını arka planda üreten kuyruk. Üretilmekte olan parça tekrar kuyruğa girmez.</summary>
+public interface IAudioPartQueue
+{
+    /// <summary>Parçayı "üretiliyor" olarak işaretler; zaten üretiliyorsa false döner.</summary>
+    bool TryBegin(string key);
+    void Complete(string key);
+    bool IsInProgress(string key);
+    /// <summary>Parça zaten üretiliyorsa kuyruğa eklenmez ve false döner.</summary>
+    ValueTask<bool> EnqueueAsync(AudioPartJob job, CancellationToken ct = default);
+    IAsyncEnumerable<AudioPartJob> DequeueAllAsync(CancellationToken ct);
 }
 
 /// <summary>Arka planda üretilecek test işi.</summary>
@@ -216,8 +234,59 @@ public interface INotificationService
     Task<IReadOnlyList<NotificationDto>> GetNotificationsAsync(Guid userId, CancellationToken ct = default);
     Task MarkAsReadAsync(Guid userId, CancellationToken ct = default);
     Task SendNotificationAsync(Guid userId, string title, string message, CancellationToken ct = default);
+    /// <summary>Türü ve (varsa) açılacak kaydı belli bildirim; telefon bildirimi kullanıcının tür ayarına göre gider.</summary>
+    Task SendNotificationAsync(Guid userId, NotificationType type, string title, string message, Guid? targetId = null, CancellationToken ct = default);
     /// <summary>Aynı bildirimi birden fazla kullanıcıya tek kayıt işlemiyle gönderir.</summary>
     Task SendNotificationsAsync(IEnumerable<Guid> userIds, string title, string message, CancellationToken ct = default);
+    Task SendNotificationsAsync(IEnumerable<Guid> userIds, NotificationType type, string title, string message, Guid? targetId = null, CancellationToken ct = default);
+}
+
+// ---- FG-7: Telefon bildirimleri (push) ----
+
+/// <summary>Kullanıcının SignalR ile bağlı olup olmadığını izler; bağlı kullanıcıya telefon bildirimi gönderilmez.</summary>
+public interface IUserPresence
+{
+    void Connected(Guid userId);
+    void Disconnected(Guid userId);
+    bool IsOnline(Guid userId);
+}
+
+/// <summary>Tek bir cihaza gidecek telefon bildirimi. Gövdede kişisel veri veya ders notu metni bulunmaz.</summary>
+public record PushMessage(string Token, string Title, NotificationType Type, Guid? TargetId, Guid NotificationId);
+
+/// <summary>Telefon bildirimlerini istek akışını bekletmeden arka planda toplu gönderilmek üzere biriktirir.</summary>
+public interface IPushNotificationQueue
+{
+    ValueTask EnqueueAsync(PushMessage message, CancellationToken ct = default);
+    ValueTask<bool> WaitToReadAsync(CancellationToken ct);
+    bool TryRead([System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out PushMessage message);
+}
+
+/// <summary>Gönderim sonucu: InvalidTokens, servisin "DeviceNotRegistered" dediği (silinmesi gereken) anahtarlardır.</summary>
+public record PushSendResult(int Sent, int Failed, IReadOnlyList<string> InvalidTokens);
+
+/// <summary>Telefon bildirimi sağlayıcısı (Expo Push Service).</summary>
+public interface IPushSender
+{
+    Task<PushSendResult> SendAsync(IReadOnlyList<PushMessage> messages, CancellationToken ct = default);
+}
+
+/// <summary>Kaydedilen bildirimleri; kullanıcı bağlı değilse ve türün ayarı açıksa telefon bildirimi kuyruğuna ekler.</summary>
+public interface IPushNotificationDispatcher
+{
+    Task DispatchAsync(IReadOnlyList<Notification> notifications, CancellationToken ct = default);
+}
+
+public interface IDeviceService
+{
+    Task<DeviceDto> RegisterAsync(Guid userId, RegisterDeviceRequest request, CancellationToken ct = default);
+    Task RemoveAsync(Guid userId, Guid deviceId, CancellationToken ct = default);
+}
+
+public interface INotificationSettingsService
+{
+    Task<NotificationSettingsDto> GetAsync(Guid userId, CancellationToken ct = default);
+    Task<NotificationSettingsDto> UpdateAsync(Guid userId, NotificationSettingsDto settings, CancellationToken ct = default);
 }
 
 /// <summary>

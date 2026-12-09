@@ -443,6 +443,32 @@ public class AdminActionRepository : GenericRepository<AdminAction>, IAdminActio
     public AdminActionRepository(AppDbContext context) : base(context) { }
 }
 
+// ---- FG-7: Telefon bildirimi cihazları ----
+public interface IDeviceTokenRepository : IGenericRepository<DeviceToken>
+{
+    Task<DeviceToken?> GetByTokenAsync(string token, CancellationToken ct = default);
+    Task<IReadOnlyList<DeviceToken>> GetByUsersAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct = default);
+    Task<int> RemoveByTokensAsync(IReadOnlyCollection<string> tokens, CancellationToken ct = default);
+}
+
+public class DeviceTokenRepository : GenericRepository<DeviceToken>, IDeviceTokenRepository
+{
+    public DeviceTokenRepository(AppDbContext context) : base(context) { }
+
+    public Task<DeviceToken?> GetByTokenAsync(string token, CancellationToken ct = default) =>
+        Set.FirstOrDefaultAsync(d => d.Token == token, ct);
+
+    public async Task<IReadOnlyList<DeviceToken>> GetByUsersAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct = default) =>
+        await Set.AsNoTracking().Where(d => userIds.Contains(d.UserId)).ToListAsync(ct);
+
+    public async Task<int> RemoveByTokensAsync(IReadOnlyCollection<string> tokens, CancellationToken ct = default)
+    {
+        var stale = await Set.Where(d => tokens.Contains(d.Token)).ToListAsync(ct);
+        Set.RemoveRange(stale);
+        return stale.Count;
+    }
+}
+
 /// <summary>Birden fazla repository üzerindeki değişiklikleri tek işlemde kaydeder.</summary>
 public interface IUnitOfWork
 {

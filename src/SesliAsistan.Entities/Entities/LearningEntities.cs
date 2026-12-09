@@ -60,6 +60,12 @@ public class Flashcard : BaseEntity
     public string Front { get; set; } = null!;
     public string Back { get; set; } = null!;
     public int OrderIndex { get; set; }
+
+    /// <summary>
+    /// Tanım bir kalıpla bulunamayıp kavramın geçtiği cümleden alındıysa true: mobilde "Düzenlemeniz önerilir"
+    /// etiketiyle gösterilir, kullanıcı kartı düzenleyince false olur.
+    /// </summary>
+    public bool NeedsReview { get; set; }
 }
 
 /// <summary>FG-6: GenAI ile üretilen çoktan seçmeli test.</summary>

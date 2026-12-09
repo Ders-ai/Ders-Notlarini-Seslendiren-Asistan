@@ -176,9 +176,11 @@ public class ShareService : IShareService
 
         await _notifications.SendNotificationsAsync(
             recipients,
+            NotificationType.GroupShare,
             "Gruba Yeni Paylaşım",
             $"{ownerName ?? "Bir üye"}, \"{share.Title}\" içeriğini {group.Name} grubunda paylaştı.",
-            ct);
+            targetId: share.Id,
+            ct: ct);
     }
 
     public async Task<CopyShareResultDto> CopyShareAsync(Guid userId, Guid shareId, CancellationToken ct = default)
@@ -225,7 +227,8 @@ public class ShareService : IShareService
                         DeckId = newDeck.Id,
                         Front = c.Front,
                         Back = c.Back,
-                        OrderIndex = c.OrderIndex
+                        OrderIndex = c.OrderIndex,
+                        NeedsReview = c.NeedsReview
                     });
                 }
                 await _decks.AddAsync(newDeck, ct);

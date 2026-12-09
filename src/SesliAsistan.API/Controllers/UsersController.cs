@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SesliAsistan.API.Extensions;
 using SesliAsistan.Business.DTOs.Auth;
+using SesliAsistan.Business.DTOs.Social;
 using SesliAsistan.Business.Interfaces;
 
 namespace SesliAsistan.API.Controllers;
@@ -14,8 +15,26 @@ namespace SesliAsistan.API.Controllers;
 public class UsersController : ControllerBase
 {
     private readonly IUserService _users;
+    private readonly INotificationSettingsService _notificationSettings;
 
-    public UsersController(IUserService users) => _users = users;
+    public UsersController(IUserService users, INotificationSettingsService notificationSettings)
+    {
+        _users = users;
+        _notificationSettings = notificationSettings;
+    }
+
+    /// <summary>FG-7: Telefon bildirimi tercihlerini getirir (bildirim türü bazında).</summary>
+    [HttpGet("notification-settings")]
+    [ProducesResponseType<NotificationSettingsDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<NotificationSettingsDto>> GetNotificationSettings(CancellationToken ct) =>
+        Ok(await _notificationSettings.GetAsync(User.GetUserId(), ct));
+
+    /// <summary>FG-7: Bildirim türlerini ayrı ayrı açar / kapatır. Uygulama içi bildirimler etkilenmez.</summary>
+    [HttpPut("notification-settings")]
+    [ProducesResponseType<NotificationSettingsDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<NotificationSettingsDto>> UpdateNotificationSettings(
+        NotificationSettingsDto request, CancellationToken ct) =>
+        Ok(await _notificationSettings.UpdateAsync(User.GetUserId(), request, ct));
 
     [HttpGet]
     [ProducesResponseType<UserDto>(StatusCodes.Status200OK)]

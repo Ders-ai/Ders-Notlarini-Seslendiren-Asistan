@@ -87,7 +87,24 @@ public record NotificationDto(
     string Title,
     string Message,
     bool IsRead,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    NotificationType Type = NotificationType.General,
+    Guid? TargetId = null);
+
+// ---- FG-7: Telefon bildirimleri (push) ----
+
+/// <summary>Cihaz kaydı. Token: Expo push anahtarı; Platform: "android" veya "ios".</summary>
+public record RegisterDeviceRequest(string Token, string Platform);
+
+public record DeviceDto(Guid Id, string Platform, DateTime CreatedAt);
+
+/// <summary>Telefon bildirimi tercihleri. Uygulama içi bildirimler bu ayarlardan etkilenmez.</summary>
+public record NotificationSettingsDto(
+    bool FriendRequests,
+    bool GroupShares,
+    bool QuizReady,
+    bool ReportResults,
+    bool ReviewReminders);
 
 // ---- FG-8: Şikâyet ve Moderasyon (Yönetim Paneli) ----
 public record CreateReportRequest(Guid SharedContentId, string Reason);
