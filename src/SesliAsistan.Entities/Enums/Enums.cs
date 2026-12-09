@@ -7,6 +7,18 @@ public enum DocumentFileType { Pdf = 1, Docx = 2 }
 /// <summary>Belge işleme hattının durumları (asenkron metin çıkarma).</summary>
 public enum DocumentStatus { Uploaded = 0, Processing = 1, Ready = 2, Failed = 3 }
 
+/// <summary>FG-7: Bildirim türü. Telefon bildirimi ayarları türe göre açılıp kapatılır.</summary>
+public enum NotificationType
+{
+    General = 0,
+    FriendRequest = 1,
+    FriendAccepted = 2,
+    GroupShare = 3,
+    QuizReady = 4,
+    ReportResult = 5,
+    ReviewReminder = 6
+}
+
 /// <summary>FG-7: Paylaşım gizlilik düzeyi.</summary>
 public enum PrivacyLevel { Private = 0, Friends = 1, Group = 2, Public = 3 }
 

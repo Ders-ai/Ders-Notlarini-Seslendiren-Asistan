@@ -36,6 +36,7 @@ public class TtsService : ITtsService
     private readonly ILogger<TtsService> _logger;
     private readonly IAudioUrlSigner _urlSigner;
     private readonly ISharedContentAccess? _sharedAccess;
+    private readonly IAudioPartQueue? _partQueue;
 
     public TtsService(
         IAudioAssetRepository audioAssets,
@@ -48,7 +49,8 @@ public class TtsService : ITtsService
         IOptions<TtsOptions> options,
         ILogger<TtsService> logger,
         IAudioUrlSigner urlSigner,
-        ISharedContentAccess? sharedAccess = null)
+        ISharedContentAccess? sharedAccess = null,
+        IAudioPartQueue? partQueue = null)
     {
         _audioAssets = audioAssets;
         _documents = documents;
@@ -61,6 +63,7 @@ public class TtsService : ITtsService
         _logger = logger;
         _urlSigner = urlSigner;
         _sharedAccess = sharedAccess;
+        _partQueue = partQueue;
     }
 
     public IReadOnlyList<VoiceDto> GetAvailableVoices() => SupportedVoices;
@@ -112,6 +115,76 @@ public class TtsService : ITtsService
             speed: safeSpeed,
             ct: ct);
     }
+
+    public async Task<SectionAudioPartsDto> GetSectionAudioPartsAsync(
+        Guid userId, Guid documentId, Guid sectionId, string? voice, decimal? speed, CancellationToken ct = default)
+    {
+        var document = await _documents.GetByIdAsync(documentId, ct);
+        if (document is null || document.OwnerId != userId)
+            throw new NotFoundException("Belge bulunamadı.");
+
+        var section = await _sections.Query()
+            .FirstOrDefaultAsync(s => s.Id == sectionId && s.DocumentId == documentId, ct);
+        if (section is null)
+            throw new NotFoundException("Bölüm bulunamadı.");
+
+        var safeVoice = string.IsNullOrWhiteSpace(voice) ? _options.DefaultVoice : voice.Trim();
+        var safeSpeed = Math.Clamp(speed ?? _options.DefaultSpeed, 0.5m, 2.0m);
+        var fullText = section.Content?.Trim() ?? string.Empty;
+
+        // Bölümün tamamı daha önce seslendirildiyse tek parça olarak hemen hazırdır
+        var whole = await _audioAssets.FindByHashAsync(ComputeSha256(fullText), safeVoice, safeSpeed, ct);
+        if (whole is not null)
+        {
+            var part = new AudioPartDto(0, true, whole.Id, _urlSigner.CreateUrl(whole.Id), whole.DurationSeconds, fullText.Length);
+            return new SectionAudioPartsDto(sectionId, safeVoice, safeSpeed, 1, 1, true, [part]);
+        }
+
+        var chunks = TextChunker.SplitIntoChunks(fullText).Select(c => c.Trim()).Where(c => c.Length > 0).ToList();
+        if (chunks.Count == 0) chunks.Add("İçerik boş.");
+
+        var parts = new List<AudioPartDto>(chunks.Count);
+        for (int i = 0; i < chunks.Count; i++)
+        {
+            var chunk = chunks[i];
+            var asset = await _audioAssets.FindByHashAsync(ComputeSha256(chunk), safeVoice, safeSpeed, ct);
+            var key = PartKey(chunk, safeVoice, safeSpeed);
+
+            // İlk parça istek içinde üretilir ki oynatıcı hemen başlayabilsin
+            if (asset is null && i == 0 && (_partQueue is null || _partQueue.TryBegin(key)))
+            {
+                try
+                {
+                    var created = await GetOrCreateAudioAsync(documentId, sectionId, null, chunk, string.Empty, safeVoice, safeSpeed, ct);
+                    parts.Add(new AudioPartDto(i, true, created.AudioId, created.Url, created.DurationSeconds, chunk.Length));
+                    continue;
+                }
+                finally
+                {
+                    _partQueue?.Complete(key);
+                }
+            }
+
+            if (asset is not null)
+            {
+                parts.Add(new AudioPartDto(i, true, asset.Id, _urlSigner.CreateUrl(asset.Id), asset.DurationSeconds, chunk.Length));
+                continue;
+            }
+
+            // Kalan parçalar arka planda sırayla üretilir; istemci bu uç noktayı tekrar sorgular
+            if (_partQueue is not null)
+                await _partQueue.EnqueueAsync(new AudioPartJob(documentId, chunk, safeVoice, safeSpeed, key), ct);
+
+            parts.Add(new AudioPartDto(i, false, null, null, null, chunk.Length));
+        }
+
+        var ready = parts.Count(p => p.IsReady);
+        return new SectionAudioPartsDto(sectionId, safeVoice, safeSpeed, parts.Count, ready, ready == parts.Count, parts);
+    }
+
+    /// <summary>Ses parçasının kuyruk anahtarı: önbellek anahtarıyla aynı üçlü (metin özeti, ses, hız).</summary>
+    public static string PartKey(string text, string voice, decimal speed) =>
+        $"{ComputeSha256(text.Trim())}|{voice}|{speed.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
 
     public async Task<AudioResultDto> SynthesizeTextAudioAsync(
         Guid documentId, string text, string? voice, decimal? speed, CancellationToken ct = default)
