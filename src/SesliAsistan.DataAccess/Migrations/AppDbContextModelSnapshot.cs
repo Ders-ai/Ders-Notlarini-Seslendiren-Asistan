@@ -339,6 +339,54 @@ namespace SesliAsistan.DataAccess.Migrations
                     b.ToTable("flashcards", (string)null);
                 });
 
+            modelBuilder.Entity("SesliAsistan.Entities.Entities.FlashcardCorrection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("FlashcardId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("NewBack")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("NewFront")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("OldBack")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("OldFront")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("WasFlagged")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("FlashcardId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("flashcard_corrections", (string)null);
+                });
+
             modelBuilder.Entity("SesliAsistan.Entities.Entities.FlashcardDeck", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1023,6 +1071,23 @@ namespace SesliAsistan.DataAccess.Migrations
                         .IsRequired();
 
                     b.Navigation("Deck");
+                });
+
+            modelBuilder.Entity("SesliAsistan.Entities.Entities.FlashcardCorrection", b =>
+                {
+                    b.HasOne("SesliAsistan.Entities.Entities.Flashcard", "Flashcard")
+                        .WithMany()
+                        .HasForeignKey("FlashcardId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("SesliAsistan.Entities.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Flashcard");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("SesliAsistan.Entities.Entities.FlashcardDeck", b =>

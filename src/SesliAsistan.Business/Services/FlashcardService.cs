@@ -23,6 +23,8 @@ public class FlashcardService : IFlashcardService
     private readonly ILogger<FlashcardService> _logger;
     private readonly ISharedContentAccess? _sharedAccess;
 
+    private readonly IGenericRepository<FlashcardCorrection>? _corrections;
+
     public FlashcardService(
         IFlashcardDeckRepository decks,
         IGenericRepository<Flashcard> cards,
@@ -33,8 +35,10 @@ public class FlashcardService : IFlashcardService
         ITtsService ttsService,
         IUnitOfWork uow,
         ILogger<FlashcardService> logger,
-        ISharedContentAccess? sharedAccess = null)
+        ISharedContentAccess? sharedAccess = null,
+        IGenericRepository<FlashcardCorrection>? corrections = null)
     {
+        _corrections = corrections;
         _decks = decks;
         _cards = cards;
         _documents = documents;
@@ -158,8 +162,26 @@ public class FlashcardService : IFlashcardService
         if (string.IsNullOrWhiteSpace(request.Front) || string.IsNullOrWhiteSpace(request.Back))
             throw new BusinessValidationException("Card", "Kart ön ve arka yüzü boş olamaz.");
 
-        card.Front = request.Front.Trim();
-        card.Back = request.Back.Trim();
+        var newFront = request.Front.Trim();
+        var newBack = request.Back.Trim();
+
+        // Kart gerçekten değiştiyse eski ve yeni hâli saklanır; tanım kalıplarını geliştirmek için kullanılır
+        if (_corrections is not null && (newFront != card.Front || newBack != card.Back))
+        {
+            await _corrections.AddAsync(new FlashcardCorrection
+            {
+                FlashcardId = card.Id,
+                UserId = userId,
+                OldFront = card.Front,
+                OldBack = card.Back,
+                NewFront = newFront,
+                NewBack = newBack,
+                WasFlagged = card.NeedsReview
+            }, ct);
+        }
+
+        card.Front = newFront;
+        card.Back = newBack;
         // Kullanıcı kartı düzelttiğinde "Düzenlemeniz önerilir" etiketi kalkar
         card.NeedsReview = false;
 

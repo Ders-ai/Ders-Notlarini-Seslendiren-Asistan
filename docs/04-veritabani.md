@@ -3,7 +3,7 @@
 Gereksinim Analizi Dokümanındaki modüller esas alınarak ilişkisel bir model hazırlanmıştır. Model EF Core
 "Code-First" yaklaşımıyla kodlanmış; tablo adları, alan uzunlukları, indeksler ve ilişkiler
 `SesliAsistan.DataAccess/Configurations` altındaki Fluent API sınıflarında tanımlanmıştır.
-Veritabanı PostgreSQL 16'dır. Şu anki modelde **20 tablo** vardır.
+Veritabanı PostgreSQL 16'dır. Şu anki modelde **21 tablo** vardır.
 
 ## Modül Grupları
 
@@ -11,7 +11,7 @@ Veritabanı PostgreSQL 16'dır. Şu anki modelde **20 tablo** vardır.
 |---|---|---|
 | Hesap | `users`, `refresh_tokens`, `password_reset_codes` | FG-1 |
 | Belge ve ses | `documents`, `document_sections` (konu ağacı), `audio_assets`, `listening_progress` | FG-2, FG-3, FG-5 |
-| Öğrenme içeriği | `summaries`, `flashcard_decks`, `flashcards`, `quizzes`, `quiz_questions`, `quiz_attempts` | FG-4, FG-6 |
+| Öğrenme içeriği | `summaries`, `flashcard_decks`, `flashcards`, `flashcard_corrections`, `quizzes`, `quiz_questions`, `quiz_attempts` | FG-4, FG-6 |
 | İşbirlikçi ağ | `friendships`, `study_groups`, `group_members`, `shared_contents`, `notifications`, `device_tokens` | FG-7 |
 | Yönetim | `content_reports`, `admin_actions` | FG-8 |
 
@@ -34,6 +34,7 @@ erDiagram
     documents ||--o{ flashcard_decks : "deste"
     users ||--o{ flashcard_decks : "sahip"
     flashcard_decks ||--o{ flashcards : "kart"
+    flashcards ||--o{ flashcard_corrections : "düzeltme"
     documents ||--o{ quizzes : "test"
     users ||--o{ quizzes : "sahip"
     quizzes ||--o{ quiz_questions : "soru"
@@ -142,6 +143,16 @@ erDiagram
         string Back
         int OrderIndex
         bool NeedsReview "düşük güvenli tanım"
+    }
+    flashcard_corrections {
+        uuid Id PK
+        uuid FlashcardId FK "kart silinince boşalır"
+        uuid UserId FK "hesap silinince boşalır"
+        string OldFront
+        string OldBack
+        string NewFront
+        string NewBack
+        bool WasFlagged "düzeltme öncesi etiketli miydi"
     }
     quizzes {
         uuid Id PK
@@ -270,6 +281,7 @@ erDiagram
 | `shared_contents` | (`ContentType`, `ContentId`), (`Privacy`, `CreatedAt`) | Paylaşım arama ve akış sorgusu |
 | `notifications` | (`UserId`, `IsRead`) | Okunmamış bildirimler |
 | `device_tokens` | `Token` (benzersiz), `UserId` | Cihaz kaydı ve kullanıcının cihazlarına gönderim |
+| `flashcard_corrections` | `CreatedAt`, `FlashcardId`, `UserId` | Düzeltmeleri tarih aralığıyla toplu inceleme |
 
 ## Migration Geçmişi
 
@@ -280,6 +292,7 @@ erDiagram
 | `Hafta6_SocialNetworkAndModeration` | 6 | `admin_actions` tablosu; kullanıcı askı alanları; grup davet kodu; paylaşım başlığı, şikâyet sayacı ve inceleme/kaldırma alanları; akış indeksi |
 | `Hafta6_FriendshipPairUniqueIndex` | 6 | Kullanıcı çifti başına tek arkadaşlık kaydı |
 | `Hafta7_PushNotificationsAndCardReview` | 7 | `device_tokens` tablosu; bildirim türü ve hedefi; kullanıcı bildirim tercihleri; `flashcards.NeedsReview` |
+| `Hafta7_FlashcardCorrections` | 7 | `flashcard_corrections` tablosu: düzeltilen kartların eski ve yeni hâli (tanım kalıplarını geliştirmek için) |
 
 Veritabanını oluşturmak için:
 

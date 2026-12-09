@@ -6,6 +6,12 @@ public record LoginRequest(string Email, string Password);
 
 public record RefreshTokenRequest(string RefreshToken);
 
+/// <summary>
+/// Çıkış isteği. DeviceToken verilirse (telefonun Expo bildirim anahtarı) o cihazın kaydı da silinir;
+/// böylece çıkış yapılan telefona bildirim gitmez. Alan isteğe bağlıdır, eski istemciler etkilenmez.
+/// </summary>
+public record LogoutRequest(string RefreshToken, string? DeviceToken = null);
+
 public record UserDto(
     Guid Id,
     string Email,
