@@ -3,7 +3,7 @@
 Gereksinim Analizi Dokümanındaki modüller esas alınarak ilişkisel bir model hazırlanmıştır. Model EF Core
 "Code-First" yaklaşımıyla kodlanmış; tablo adları, alan uzunlukları, indeksler ve ilişkiler
 `SesliAsistan.DataAccess/Configurations` altındaki Fluent API sınıflarında tanımlanmıştır.
-Veritabanı PostgreSQL 16'dır. Şu anki modelde **19 tablo** vardır.
+Veritabanı PostgreSQL 16'dır. Şu anki modelde **20 tablo** vardır.
 
 ## Modül Grupları
 
@@ -12,7 +12,7 @@ Veritabanı PostgreSQL 16'dır. Şu anki modelde **19 tablo** vardır.
 | Hesap | `users`, `refresh_tokens`, `password_reset_codes` | FG-1 |
 | Belge ve ses | `documents`, `document_sections` (konu ağacı), `audio_assets`, `listening_progress` | FG-2, FG-3, FG-5 |
 | Öğrenme içeriği | `summaries`, `flashcard_decks`, `flashcards`, `quizzes`, `quiz_questions`, `quiz_attempts` | FG-4, FG-6 |
-| İşbirlikçi ağ | `friendships`, `study_groups`, `group_members`, `shared_contents`, `notifications` | FG-7 |
+| İşbirlikçi ağ | `friendships`, `study_groups`, `group_members`, `shared_contents`, `notifications`, `device_tokens` | FG-7 |
 | Yönetim | `content_reports`, `admin_actions` | FG-8 |
 
 ## ER Diyagramı
@@ -49,6 +49,7 @@ erDiagram
     shared_contents ||--o{ content_reports : "şikâyet"
     users ||--o{ content_reports : "şikâyet eden"
     users ||--o{ notifications : "alır"
+    users ||--o{ device_tokens : "telefon"
     users ||--o{ admin_actions : "yönetici"
 
     users {
@@ -62,6 +63,7 @@ erDiagram
         bool IsActive
         bool IsSuspended
         datetime SuspensionExpiresAt
+        bool NotifyFriendRequests "push tercihleri (5 alan)"
         bool IsDeleted "yumuşak silme"
     }
     refresh_tokens {
@@ -139,6 +141,7 @@ erDiagram
         string Front
         string Back
         int OrderIndex
+        bool NeedsReview "düşük güvenli tanım"
     }
     quizzes {
         uuid Id PK
@@ -211,6 +214,14 @@ erDiagram
         string Title
         string Message
         bool IsRead
+        string Type "FriendRequest / GroupShare / QuizReady / ..."
+        uuid TargetId "bildirime dokununca açılacak kayıt"
+    }
+    device_tokens {
+        uuid Id PK
+        uuid UserId FK
+        string Token UK "Expo push anahtarı"
+        string Platform "android / ios"
     }
     admin_actions {
         uuid Id PK
@@ -258,6 +269,7 @@ erDiagram
 | `group_members` | (`GroupId`, `UserId`) benzersiz | Tekrarlı üyeliği engelleme |
 | `shared_contents` | (`ContentType`, `ContentId`), (`Privacy`, `CreatedAt`) | Paylaşım arama ve akış sorgusu |
 | `notifications` | (`UserId`, `IsRead`) | Okunmamış bildirimler |
+| `device_tokens` | `Token` (benzersiz), `UserId` | Cihaz kaydı ve kullanıcının cihazlarına gönderim |
 
 ## Migration Geçmişi
 
@@ -267,6 +279,7 @@ erDiagram
 | `Hafta5_FlashcardsAndQuizzes` | 5 | Testlere `SectionId` ve `Status` alanları |
 | `Hafta6_SocialNetworkAndModeration` | 6 | `admin_actions` tablosu; kullanıcı askı alanları; grup davet kodu; paylaşım başlığı, şikâyet sayacı ve inceleme/kaldırma alanları; akış indeksi |
 | `Hafta6_FriendshipPairUniqueIndex` | 6 | Kullanıcı çifti başına tek arkadaşlık kaydı |
+| `Hafta7_PushNotificationsAndCardReview` | 7 | `device_tokens` tablosu; bildirim türü ve hedefi; kullanıcı bildirim tercihleri; `flashcards.NeedsReview` |
 
 Veritabanını oluşturmak için:
 
