@@ -19,7 +19,7 @@ namespace SesliAsistan.Tests;
 /// </summary>
 public class Hafta7Tests
 {
-    private static async Task<(User User, Document Doc, DocumentSection Section)> SeedAsync(AppDbContext db, string content)
+    internal static async Task<(User User, Document Doc, DocumentSection Section)> SeedAsync(AppDbContext db, string content)
     {
         var user = new User { Email = "h7@uni.edu.tr", FullName = "Hafta Yedi", PasswordHash = "h" };
         var doc = new Document { Title = "Ders", OriginalFileName = "d.pdf", StoragePath = "p", Owner = user };
@@ -145,7 +145,7 @@ public class Hafta7Tests
         matcher.FindDefinition("Denormalizasyon", text).Should().Contain("performans");
     }
 
-    private static FlashcardService CreateFlashcardService(AppDbContext db) =>
+    internal static FlashcardService CreateFlashcardService(AppDbContext db) =>
         new(new FlashcardDeckRepository(db),
             new GenericRepository<Flashcard>(db),
             new DocumentRepository(db),
@@ -154,7 +154,8 @@ public class Hafta7Tests
             new DefinitionMatcher(),
             TestHelpers.CreateTtsService(db),
             new UnitOfWork(db),
-            NullLogger<FlashcardService>.Instance);
+            NullLogger<FlashcardService>.Instance,
+            corrections: new GenericRepository<FlashcardCorrection>(db));
 
     [Fact]
     public async Task UpdateCard_KullaniciDuzeltince_DuzenlemenizOnerilirEtiketiKalkar()

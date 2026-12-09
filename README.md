@@ -8,11 +8,11 @@ Tasarım belgeleri (gereksinim analizi, mimari ve ER diyagramları) [`docs/`](do
 
 | Proje | Sorumluluk |
 |---|---|
-| `SesliAsistan.Entities` | Varlık (entity) sınıfları ve enum'lar (20 tablo) — hiçbir katmana bağımlı değil |
+| `SesliAsistan.Entities` | Varlık (entity) sınıfları ve enum'lar (21 tablo) — hiçbir katmana bağımlı değil |
 | `SesliAsistan.DataAccess` | EF Core `AppDbContext`, Fluent API konfigürasyonları, repository'ler, Unit of Work |
 | `SesliAsistan.Business` | İş kuralları, DTO'lar, doğrulama (FluentValidation), JWT/BCrypt, metin çıkarma (PdfPig, OpenXML), NLP (TextRank, KeyTermExtractor), TTS ve GenAI |
 | `SesliAsistan.API` | Controller'lar (61 uç nokta), SignalR hub (`/hubs/notifications`), arka plan işleyicileri (belge işleme, test üretimi, ses parçaları, telefon bildirimleri), kimlik doğrulama, RBAC, kullanıcı/IP bazlı istek sınırı, yanıt sıkıştırma, Swagger |
-| `SesliAsistan.Tests` | xUnit birim testleri (170 senaryo) |
+| `SesliAsistan.Tests` | xUnit birim testleri (176 senaryo) |
 
 Bağımlılık yönü: `API → Business → DataAccess → Entities`
 
@@ -23,7 +23,7 @@ docker compose up -d                       # PostgreSQL + Redis
 dotnet tool install --global dotnet-ef     # bir kez
 dotnet ef database update -p src/SesliAsistan.DataAccess -s src/SesliAsistan.API
 dotnet run --project src/SesliAsistan.API  # Swagger: https://localhost:7180/swagger
-dotnet test                                # 170 birim testi çalıştırır
+dotnet test                                # 176 birim testi çalıştırır
 ```
 
 Migration'lar depoda hazırdır; yeni migration oluşturmaya gerek yoktur. Geliştirme ortamında (`Development`)
@@ -57,14 +57,16 @@ Yük testi (k6, 100 eşzamanlı kullanıcı): `k6 run -e BASE_URL=http://localho
 - **Paylaşılan içerik:** Arkadaşlara, gruba veya herkese açık paylaşılan deste, test ve özetler, erişim izni olan
   kullanıcılar tarafından aynı uç noktalarla (`/flashcard-decks/{id}`, `/quizzes/{id}`, `/summaries/{id}`) açılabilir.
 - **Telefon bildirimleri:** Uygulama bildirim izni aldıktan sonra Expo anahtarını `POST /api/v1/devices`
-  (`{ token, platform: "android" | "ios" }`) ile kaydeder, çıkışta `DELETE /api/v1/devices/{id}` ile siler.
+  (`{ token, platform: "android" | "ios" }`) ile kaydeder. Çıkışta `POST /api/v1/auth/logout` gövdesine
+  `deviceToken` eklenirse sunucu o cihazın kaydını kendisi siler (ayrıca `DELETE /api/v1/devices/{id}` de kullanılabilir).
   Kullanıcı SignalR'a bağlıyken telefon bildirimi gönderilmez. Bildirimin `data` alanında `type`, `targetId` ve
   `notificationId` bulunur (ör. `QuizReady` + test kimliği → test ekranı açılır). Türler
   `GET/PUT /api/v1/users/me/notification-settings` ile ayrı ayrı kapatılabilir.
 - **Parçalı ses:** Uzun bölümlerde `GET .../sections/{sid}/audio/parts` ilk parçayı hemen hazırlar; `isComplete`
   true olana kadar tekrar sorgulanarak hazır olan parçalar sıraya eklenir.
 - **Düşük güvenli kartlar:** Tanımı kalıpla bulunamayan kartlarda `needsReview: true` gelir ("Düzenlemeniz önerilir");
-  kart düzenlenince false olur.
+  kart düzenlenince false olur. Değişen kartların eski ve yeni hâli `flashcard_corrections` tablosunda saklanır.
+- **Akıştaki öğe sayısı:** `GET /api/v1/feed` öğelerindeki `itemCount`, destede kart, testte soru sayısıdır (özetlerde 0).
 - **İstek sınırı:** Giriş yapmış kullanıcı başına dakikada 300, giriş yapmamış istemcide IP başına 120 istek;
   giriş/kayıt uçlarında IP başına dakikada 10. Aşıldığında `429` döner.
 - **Moderasyon kararı:** `PUT /api/v1/admin/reports/{id}` gövdesindeki `decision` değeri `1` (incelemeye al),
@@ -76,7 +78,7 @@ Yük testi (k6, 100 eşzamanlı kullanıcı): `k6 run -e BASE_URL=http://localho
 - `POST /api/v1/auth/register` — Yeni kullanıcı kaydı
 - `POST /api/v1/auth/login` — Giriş (JWT + refresh token rotasyonu)
 - `POST /api/v1/auth/refresh` — Token yenileme
-- `POST /api/v1/auth/logout` — Çıkış (token iptali)
+- `POST /api/v1/auth/logout` — Çıkış (token iptali; `deviceToken` gönderilirse o telefonun bildirim kaydı da silinir)
 - `POST /api/v1/auth/forgot-password` — Şifre sıfırlama kodu gönderme
 - `POST /api/v1/auth/reset-password` — Kod ile şifre sıfırlama
 - `GET/PUT/DELETE /api/v1/users/me` — Profil görüntüle / güncelle / hesabı sil (KVKK)

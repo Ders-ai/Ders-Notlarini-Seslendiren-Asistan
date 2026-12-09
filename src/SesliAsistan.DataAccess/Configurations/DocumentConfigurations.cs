@@ -95,6 +95,21 @@ public class FlashcardConfiguration : IEntityTypeConfiguration<Flashcard>
     }
 }
 
+public class FlashcardCorrectionConfiguration : IEntityTypeConfiguration<FlashcardCorrection>
+{
+    public void Configure(EntityTypeBuilder<FlashcardCorrection> b)
+    {
+        b.ToTable("flashcard_corrections");
+        b.Property(x => x.OldFront).IsRequired();
+        b.Property(x => x.NewFront).IsRequired();
+        b.Property(x => x.OldBack).IsRequired();
+        b.Property(x => x.NewBack).IsRequired();
+        b.HasIndex(x => x.CreatedAt);
+        b.HasOne(x => x.Flashcard).WithMany().HasForeignKey(x => x.FlashcardId).OnDelete(DeleteBehavior.SetNull);
+        b.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.SetNull);
+    }
+}
+
 public class QuizConfiguration : IEntityTypeConfiguration<Quiz>
 {
     public void Configure(EntityTypeBuilder<Quiz> b)

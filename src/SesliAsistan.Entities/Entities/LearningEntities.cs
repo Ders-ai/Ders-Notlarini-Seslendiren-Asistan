@@ -68,6 +68,25 @@ public class Flashcard : BaseEntity
     public bool NeedsReview { get; set; }
 }
 
+/// <summary>
+/// Hafta 7: Kullanıcının düzelttiği bilgi kartının önceki ve yeni hâli. Tanım kalıplarını geliştirmek için saklanır;
+/// kart veya hesap silinse de kayıt anonim olarak kalır (ilgili kimlikler boşaltılır).
+/// </summary>
+public class FlashcardCorrection : BaseEntity
+{
+    public Guid? FlashcardId { get; set; }
+    public Flashcard? Flashcard { get; set; }
+    public Guid? UserId { get; set; }
+    public User? User { get; set; }
+    public string OldFront { get; set; } = null!;
+    public string OldBack { get; set; } = null!;
+    public string NewFront { get; set; } = null!;
+    public string NewBack { get; set; } = null!;
+
+    /// <summary>Düzeltme öncesinde kart "Düzenlemeniz önerilir" etiketli miydi (kalıpla bulunamayan tanım).</summary>
+    public bool WasFlagged { get; set; }
+}
+
 /// <summary>FG-6: GenAI ile üretilen çoktan seçmeli test.</summary>
 public class Quiz : BaseEntity
 {

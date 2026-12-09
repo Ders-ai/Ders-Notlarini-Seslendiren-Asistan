@@ -33,5 +33,6 @@ public class ModelSnapshotTests
 
         migrations.Should().BeInAscendingOrder(StringComparer.Ordinal);
         migrations.Should().Contain("20261209100000_Hafta7_PushNotificationsAndCardReview");
+        migrations.Should().Contain("20261209210155_Hafta7_FlashcardCorrections");
     }
 }

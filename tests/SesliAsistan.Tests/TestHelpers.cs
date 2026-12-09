@@ -58,7 +58,8 @@ internal static class TestHelpers
             new ForgotPasswordRequestValidator(),
             new ResetPasswordRequestValidator(),
             MsOptions.Create(Jwt),
-            NullLogger<AuthService>.Instance);
+            NullLogger<AuthService>.Instance,
+            new DeviceTokenRepository(db));
 
     public static TtsService CreateTtsService(
         AppDbContext db, ITtsProvider? ttsProvider = null, IFileStorage? storage = null, IAudioPartQueue? partQueue = null) =>
