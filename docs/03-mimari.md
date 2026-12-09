@@ -16,7 +16,7 @@ flowchart TB
         ctrl["Controller'lar<br/>/api/v1/*"]
         hub["SignalR hub<br/>/hubs/notifications"]
         mw["Ara katmanlar<br/>JWT · RBAC · Rate Limiter<br/>ProblemDetails hata yönetimi"]
-        jobs["Arka plan işleyicileri<br/>belge işleme · test üretimi"]
+        jobs["Arka plan işleyicileri<br/>belge işleme · test üretimi<br/>ses parçaları · telefon bildirimi"]
     end
 
     subgraph BUS["SesliAsistan.Business · İş katmanı"]
@@ -43,6 +43,7 @@ flowchart TB
     files[("Dosya deposu<br/>belgeler ve sesler")]
     azure["Azure AI Speech (F0)<br/>yedek: Piper"]
     groq["Groq API<br/>yedek: Ollama"]
+    expo["Expo Push Service"]
 
     mobile -- "HTTPS + JWT" --> ctrl
     mobile -- "WebSocket" --> hub
@@ -52,6 +53,7 @@ flowchart TB
     svc --> files
     ports --> azure
     ports --> groq
+    jobs --> expo
 ```
 
 ## Katman Sorumlulukları
@@ -124,6 +126,44 @@ gönderilmez.
 Rol tabanlı yetkilendirme (RBAC), her içerik için ayrıca yapılan kaynak tabanlı kontrolle tamamlanır.
 `ShareAccessHandler` içeriğin sahibine ve yöneticilere her zaman, diğer kullanıcılara ise gizlilik düzeyine göre
 (Herkese açık / Arkadaşlar / Grup) erişim verir. Yetkisiz istekte içeriğin varlığını da gizlemek için `404` döner.
+
+### Bildirimler ve telefon bildirimi (FG-7)
+
+Bildirim önce veritabanına kaydedilir, sonra SignalR ile kullanıcının bağlı cihazlarına anında iletilir.
+Kullanıcı uygulamaya bağlı değilse ve bildirim türü ayarlarında açıksa, kayıtlı her cihazı için telefon bildirimi
+kuyruğa eklenir; arka plan işleyicisi bunları Expo'ya 100'lük gruplar hâlinde gönderir. Telefon bildiriminde yalnızca
+başlık ve yönlendirme bilgisi (tür, hedef kimliği) bulunur; ders notu metni veya kişisel veri gönderilmez.
+
+```mermaid
+flowchart LR
+    olay["Olay<br/>arkadaşlık · grup paylaşımı<br/>test hazır · şikâyet sonucu"] --> kayit["notifications tablosu"]
+    kayit --> sr["SignalR<br/>bağlı cihazlar"]
+    kayit --> bagli{"Kullanıcı bağlı mı?"}
+    bagli -- Evet --> son["Telefon bildirimi yok"]
+    bagli -- Hayır --> ayar{"Tür ayarı açık mı?"}
+    ayar -- Hayır --> son
+    ayar -- Evet --> kuyruk["Push kuyruğu"]
+    kuyruk --> worker["PushNotificationWorker<br/>100'lük gruplar"]
+    worker --> expo["Expo Push Service"]
+    expo -- "DeviceNotRegistered" --> sil["Cihaz kaydı silinir"]
+```
+
+### Parçalı ses (FG-3)
+
+Uzun ve daha önce dinlenmemiş bölümlerde `.../audio/parts` uç noktası ilk parçayı istek içinde üretir, kalan
+parçaları arka plan kuyruğuna ekler. Oynatıcı ilk parçayı çalarken uç noktayı tekrar sorgulayarak hazır olan
+parçaları sıraya ekler. Aynı parça (aynı metin, ses ve hız) aynı anda iki kez üretilmez.
+
+## Performans
+
+| Önlem | Amaç |
+|---|---|
+| DbContext havuzlama (`AddDbContextPool`) | Yoğun anda bağlantı ve nesne oluşturma maliyetini azaltmak |
+| İndeksli ve projeksiyonlu sorgular, `AsNoTracking` | N+1 sorgularını ve gereksiz değişiklik izlemeyi önlemek |
+| Brotli/Gzip yanıt sıkıştırma | JSON yanıt boyutunu küçültmek (ses dosyaları hariç) |
+| Ses dosyasının akış (stream) ve Range ile gönderilmesi | Belleği sabit tutmak, ileri-geri sarmayı desteklemek |
+| Kullanıcı / IP bazlı istek sınırı | Aynı ağdaki öğrencilerin birbirini engellememesi, kötüye kullanımın önlenmesi |
+| k6 yük testi (`tests/load/k6-yuk-testi.js`) | 100 eşzamanlı kullanıcıda p95 ≤ 500 ms ölçütünü doğrulamak |
 
 ## Güvenlik Tasarımı
 
