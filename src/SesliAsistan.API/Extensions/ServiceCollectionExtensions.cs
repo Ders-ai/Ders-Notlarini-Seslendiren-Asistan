@@ -59,7 +59,18 @@ public static class ServiceCollectionExtensions
         return services;
     }
 
-    /// <summary>Kaba kuvvet (brute-force) saldırılarına karşı giriş/kayıt uçlarına IP başına sınır.</summary>
+    /// <summary>Giriş yapmış kullanıcı başına dakikalık genel istek sınırı.</summary>
+    public const int UserRequestsPerMinute = 300;
+
+    /// <summary>Giriş yapmamış istemciler için IP başına dakikalık genel istek sınırı.</summary>
+    public const int AnonymousRequestsPerMinute = 120;
+
+    /// <summary>
+    /// İstek sınırları:
+    /// - Giriş/kayıt/şifre sıfırlama uçlarında kaba kuvvete karşı IP başına dakikada 10 istek ("auth" politikası).
+    /// - Diğer tüm uçlarda genel sınır: giriş yapmış isteklerde kullanıcı kimliğine, giriş öncesi isteklerde IP adresine
+    ///   göre uygulanır. Böylece aynı ağdan (ör. kampüs Wi-Fi) bağlanan öğrenciler birbirinin kotasını tüketmez.
+    /// </summary>
     public static IServiceCollection AddAppRateLimiting(this IServiceCollection services)
     {
         services.AddRateLimiter(o =>
@@ -68,8 +79,33 @@ public static class ServiceCollectionExtensions
             o.AddPolicy(AuthRateLimitPolicy, ctx => RateLimitPartition.GetFixedWindowLimiter(
                 ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+
+            o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
+            {
+                var key = GetRateLimitPartitionKey(ctx);
+                var limit = key.StartsWith("user:", StringComparison.Ordinal) ? UserRequestsPerMinute : AnonymousRequestsPerMinute;
+                return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = limit,
+                    Window = TimeSpan.FromMinutes(1)
+                });
+            });
         });
         return services;
+    }
+
+    /// <summary>Genel istek sınırının bölüm anahtarı: "user:{kimlik}" veya "ip:{adres}".</summary>
+    public static string GetRateLimitPartitionKey(HttpContext ctx)
+    {
+        var user = ctx.User;
+        if (user.Identity?.IsAuthenticated == true)
+        {
+            var id = user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                     ?? user.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub)?.Value;
+            if (!string.IsNullOrEmpty(id)) return $"user:{id}";
+        }
+
+        return $"ip:{ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
     }
 
     public static IServiceCollection AddSwaggerWithJwt(this IServiceCollection services)

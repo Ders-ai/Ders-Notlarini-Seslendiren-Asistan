@@ -37,3 +37,13 @@ public class GroqOptions
     public string Model { get; set; } = "llama-3.3-70b-versatile";
     public int MaxDailyQuizzesPerUser { get; set; } = 10;
 }
+
+/// <summary>FG-7: Expo telefon bildirimi servisi (ücretsiz). Erişim anahtarı isteğe bağlıdır.</summary>
+public class ExpoPushOptions
+{
+    public const string SectionName = "ExpoPush";
+    public bool Enabled { get; set; } = true;
+    public string Endpoint { get; set; } = "https://exp.host/--/api/v2/push/send";
+    /// <summary>Expo hesabında "push security" açıksa gereken erişim anahtarı; boşsa gönderilmez.</summary>
+    public string AccessToken { get; set; } = "";
+}

@@ -23,6 +23,8 @@ public class FlashcardService : IFlashcardService
     private readonly ILogger<FlashcardService> _logger;
     private readonly ISharedContentAccess? _sharedAccess;
 
+    private readonly IGenericRepository<FlashcardCorrection>? _corrections;
+
     public FlashcardService(
         IFlashcardDeckRepository decks,
         IGenericRepository<Flashcard> cards,
@@ -33,8 +35,10 @@ public class FlashcardService : IFlashcardService
         ITtsService ttsService,
         IUnitOfWork uow,
         ILogger<FlashcardService> logger,
-        ISharedContentAccess? sharedAccess = null)
+        ISharedContentAccess? sharedAccess = null,
+        IGenericRepository<FlashcardCorrection>? corrections = null)
     {
+        _corrections = corrections;
         _decks = decks;
         _cards = cards;
         _documents = documents;
@@ -80,13 +84,15 @@ public class FlashcardService : IFlashcardService
         int order = 0;
         foreach (var term in terms)
         {
-            var def = _definitionMatcher.FindDefinition(term.Term, text) ?? $"{term.Term} kavramı bu bölümde açıklanmıştır.";
+            // Tanım kalıbıyla bulunmayan (kavramın geçtiği cümleden alınan) tanımlar düşük güvenli işaretlenir
+            var match = _definitionMatcher.Match(term.Term, text);
             deck.Cards.Add(new Flashcard
             {
                 DeckId = deck.Id,
                 Front = term.Term,
-                Back = def,
-                OrderIndex = order++
+                Back = match?.Definition ?? $"{term.Term} kavramı bu bölümde açıklanmıştır.",
+                OrderIndex = order++,
+                NeedsReview = match is not { FromPattern: true }
             });
         }
 
@@ -98,7 +104,8 @@ public class FlashcardService : IFlashcardService
                 DeckId = deck.Id,
                 Front = section.Title,
                 Back = text.Length > 200 ? text[..200] + "..." : text,
-                OrderIndex = 0
+                OrderIndex = 0,
+                NeedsReview = true
             });
         }
 
@@ -114,7 +121,7 @@ public class FlashcardService : IFlashcardService
             deck.Title,
             deck.Privacy,
             deck.CreatedAt,
-            deck.Cards.Select(c => new FlashcardDto(c.Id, c.Front, c.Back, c.OrderIndex)).ToList());
+            deck.Cards.Select(c => new FlashcardDto(c.Id, c.Front, c.Back, c.OrderIndex, c.NeedsReview)).ToList());
     }
 
     public async Task<IReadOnlyList<FlashcardDeckListItemDto>> GetUserDecksAsync(Guid userId, CancellationToken ct = default)
@@ -143,7 +150,7 @@ public class FlashcardService : IFlashcardService
             deck.Title,
             deck.Privacy,
             deck.CreatedAt,
-            deck.Cards.Select(c => new FlashcardDto(c.Id, c.Front, c.Back, c.OrderIndex)).ToList());
+            deck.Cards.Select(c => new FlashcardDto(c.Id, c.Front, c.Back, c.OrderIndex, c.NeedsReview)).ToList());
     }
 
     public async Task<FlashcardDto> UpdateCardAsync(Guid userId, Guid cardId, UpdateFlashcardRequest request, CancellationToken ct = default)
@@ -155,13 +162,33 @@ public class FlashcardService : IFlashcardService
         if (string.IsNullOrWhiteSpace(request.Front) || string.IsNullOrWhiteSpace(request.Back))
             throw new BusinessValidationException("Card", "Kart ön ve arka yüzü boş olamaz.");
 
-        card.Front = request.Front.Trim();
-        card.Back = request.Back.Trim();
+        var newFront = request.Front.Trim();
+        var newBack = request.Back.Trim();
+
+        // Kart gerçekten değiştiyse eski ve yeni hâli saklanır; tanım kalıplarını geliştirmek için kullanılır
+        if (_corrections is not null && (newFront != card.Front || newBack != card.Back))
+        {
+            await _corrections.AddAsync(new FlashcardCorrection
+            {
+                FlashcardId = card.Id,
+                UserId = userId,
+                OldFront = card.Front,
+                OldBack = card.Back,
+                NewFront = newFront,
+                NewBack = newBack,
+                WasFlagged = card.NeedsReview
+            }, ct);
+        }
+
+        card.Front = newFront;
+        card.Back = newBack;
+        // Kullanıcı kartı düzelttiğinde "Düzenlemeniz önerilir" etiketi kalkar
+        card.NeedsReview = false;
 
         _cards.Update(card);
         await _uow.SaveChangesAsync(ct);
 
-        return new FlashcardDto(card.Id, card.Front, card.Back, card.OrderIndex);
+        return new FlashcardDto(card.Id, card.Front, card.Back, card.OrderIndex, card.NeedsReview);
     }
 
     public async Task DeleteDeckAsync(Guid userId, Guid deckId, CancellationToken ct = default)

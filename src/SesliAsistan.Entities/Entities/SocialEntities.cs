@@ -69,6 +69,25 @@ public class Notification : BaseEntity
     public string Title { get; set; } = null!;
     public string Message { get; set; } = null!;
     public bool IsRead { get; set; }
+
+    /// <summary>Bildirim türü: telefon bildirimi ayarları ve istemcideki yönlendirme için.</summary>
+    public NotificationType Type { get; set; } = NotificationType.General;
+
+    /// <summary>Bildirime dokunulunca açılacak kaydın kimliği (ör. hazır olan test).</summary>
+    public Guid? TargetId { get; set; }
+}
+
+/// <summary>FG-7: Kullanıcının telefon bildirimi alacağı cihaz (Expo push anahtarı).</summary>
+public class DeviceToken : BaseEntity
+{
+    public Guid UserId { get; set; }
+    public User User { get; set; } = null!;
+
+    /// <summary>Expo push anahtarı, ör. ExponentPushToken[xxxxxxxx].</summary>
+    public string Token { get; set; } = null!;
+
+    /// <summary>"android" veya "ios".</summary>
+    public string Platform { get; set; } = null!;
 }
 
 /// <summary>FG-8: Yönetici moderasyon denetim kaydı (audit log).</summary>

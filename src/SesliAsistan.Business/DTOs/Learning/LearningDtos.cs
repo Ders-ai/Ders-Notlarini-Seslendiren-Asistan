@@ -12,6 +12,22 @@ public record AudioResultDto(
     double DurationSeconds,
     bool FromCache);
 
+/// <summary>
+/// FG-3 (Hafta 7): Uzun bölümün parça parça hazırlanan sesi. Oynatıcı ilk parça hazır olur olmaz çalmaya başlar,
+/// diğer parçalar arka planda üretilirken uç nokta tekrar sorgulanarak sıraya eklenir.
+/// </summary>
+public record SectionAudioPartsDto(
+    Guid SectionId,
+    string Voice,
+    decimal Speed,
+    int TotalParts,
+    int ReadyParts,
+    bool IsComplete,
+    IReadOnlyList<AudioPartDto> Parts);
+
+/// <param name="Url">Parça hazırsa süreli ve imzalı ses bağlantısı; hazır değilse null.</param>
+public record AudioPartDto(int Index, bool IsReady, Guid? AudioId, string? Url, double? DurationSeconds, int CharacterCount);
+
 public record SaveProgressRequest(Guid? SectionId, int PositionSeconds);
 
 public record ListeningProgressDto(
@@ -35,7 +51,8 @@ public record CreateFlashcardsRequest(string? Title = null);
 
 public record UpdateFlashcardRequest(string Front, string Back);
 
-public record FlashcardDto(Guid Id, string Front, string Back, int OrderIndex);
+/// <param name="NeedsReview">Tanım kalıpla bulunamadıysa true: istemci "Düzenlemeniz önerilir" etiketi gösterir.</param>
+public record FlashcardDto(Guid Id, string Front, string Back, int OrderIndex, bool NeedsReview = false);
 
 public record FlashcardDeckDto(
     Guid Id,

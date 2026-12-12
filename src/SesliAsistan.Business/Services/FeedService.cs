@@ -62,6 +62,8 @@ public class FeedService : IFeedService
             nextCursor = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{last.CreatedAt:O}|{last.Id}"));
         }
 
+        var itemCounts = await _shares.GetItemCountsAsync(itemsToReturn, ct);
+
         var dtos = itemsToReturn.Select(s => new FeedItemDto(
             s.Id,
             s.ContentType,
@@ -69,7 +71,7 @@ public class FeedService : IFeedService
             s.Title,
             new UserSummaryDto(s.OwnerId, s.Owner?.FullName ?? "Öğrenci"),
             s.Privacy,
-            1,
+            itemCounts.TryGetValue(s.ContentId, out var count) ? count : 0,
             s.CreatedAt)).ToList();
 
         return new CursorPagedResult<FeedItemDto>(dtos, nextCursor);
