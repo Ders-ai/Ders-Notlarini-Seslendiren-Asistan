@@ -18,6 +18,7 @@ public class AppDbContext : DbContext
     public DbSet<Summary> Summaries => Set<Summary>();
     public DbSet<FlashcardDeck> FlashcardDecks => Set<FlashcardDeck>();
     public DbSet<Flashcard> Flashcards => Set<Flashcard>();
+    public DbSet<FlashcardCorrection> FlashcardCorrections => Set<FlashcardCorrection>();
     public DbSet<Quiz> Quizzes => Set<Quiz>();
     public DbSet<QuizQuestion> QuizQuestions => Set<QuizQuestion>();
     public DbSet<QuizAttempt> QuizAttempts => Set<QuizAttempt>();
@@ -29,6 +30,7 @@ public class AppDbContext : DbContext
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<PasswordResetCode> PasswordResetCodes => Set<PasswordResetCode>();
     public DbSet<AdminAction> AdminActions => Set<AdminAction>();
+    public DbSet<DeviceToken> DeviceTokens => Set<DeviceToken>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

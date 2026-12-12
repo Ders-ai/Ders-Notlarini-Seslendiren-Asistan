@@ -330,6 +330,9 @@ public interface ISharedContentRepository : IGenericRepository<SharedContent>
         Guid? cursorId,
         int limit,
         CancellationToken ct = default);
+
+    /// <summary>Akıştaki her içeriğin öğe sayısı: destede kart, testte soru sayısı (özetler için 0). Anahtar ContentId'dir.</summary>
+    Task<IReadOnlyDictionary<Guid, int>> GetItemCountsAsync(IReadOnlyCollection<SharedContent> shares, CancellationToken ct = default);
 }
 
 public class SharedContentRepository : GenericRepository<SharedContent>, ISharedContentRepository
@@ -372,6 +375,36 @@ public class SharedContentRepository : GenericRepository<SharedContent>, IShared
             .ThenByDescending(s => s.Id)
             .Take(limit)
             .ToListAsync(ct);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, int>> GetItemCountsAsync(IReadOnlyCollection<SharedContent> shares, CancellationToken ct = default)
+    {
+        var deckIds = shares.Where(s => s.ContentType == SharedContentType.FlashcardDeck).Select(s => s.ContentId).Distinct().ToList();
+        var quizIds = shares.Where(s => s.ContentType == SharedContentType.Quiz).Select(s => s.ContentId).Distinct().ToList();
+        var counts = new Dictionary<Guid, int>();
+
+        // Sayfadaki tüm desteler ve testler için tek sorgu (öğe başına ayrı sorgu yapılmaz)
+        if (deckIds.Count > 0)
+        {
+            var deckCounts = await Context.Flashcards.AsNoTracking()
+                .Where(c => deckIds.Contains(c.DeckId))
+                .GroupBy(c => c.DeckId)
+                .Select(g => new { Id = g.Key, Count = g.Count() })
+                .ToListAsync(ct);
+            foreach (var d in deckCounts) counts[d.Id] = d.Count;
+        }
+
+        if (quizIds.Count > 0)
+        {
+            var quizCounts = await Context.QuizQuestions.AsNoTracking()
+                .Where(q => quizIds.Contains(q.QuizId))
+                .GroupBy(q => q.QuizId)
+                .Select(g => new { Id = g.Key, Count = g.Count() })
+                .ToListAsync(ct);
+            foreach (var q in quizCounts) counts[q.Id] = q.Count;
+        }
+
+        return counts;
     }
 }
 
@@ -441,6 +474,32 @@ public interface IAdminActionRepository : IGenericRepository<AdminAction>
 public class AdminActionRepository : GenericRepository<AdminAction>, IAdminActionRepository
 {
     public AdminActionRepository(AppDbContext context) : base(context) { }
+}
+
+// ---- FG-7: Telefon bildirimi cihazları ----
+public interface IDeviceTokenRepository : IGenericRepository<DeviceToken>
+{
+    Task<DeviceToken?> GetByTokenAsync(string token, CancellationToken ct = default);
+    Task<IReadOnlyList<DeviceToken>> GetByUsersAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct = default);
+    Task<int> RemoveByTokensAsync(IReadOnlyCollection<string> tokens, CancellationToken ct = default);
+}
+
+public class DeviceTokenRepository : GenericRepository<DeviceToken>, IDeviceTokenRepository
+{
+    public DeviceTokenRepository(AppDbContext context) : base(context) { }
+
+    public Task<DeviceToken?> GetByTokenAsync(string token, CancellationToken ct = default) =>
+        Set.FirstOrDefaultAsync(d => d.Token == token, ct);
+
+    public async Task<IReadOnlyList<DeviceToken>> GetByUsersAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct = default) =>
+        await Set.AsNoTracking().Where(d => userIds.Contains(d.UserId)).ToListAsync(ct);
+
+    public async Task<int> RemoveByTokensAsync(IReadOnlyCollection<string> tokens, CancellationToken ct = default)
+    {
+        var stale = await Set.Where(d => tokens.Contains(d.Token)).ToListAsync(ct);
+        Set.RemoveRange(stale);
+        return stale.Count;
+    }
 }
 
 /// <summary>Birden fazla repository üzerindeki değişiklikleri tek işlemde kaydeder.</summary>

@@ -18,6 +18,7 @@ public class SummaryService : ISummaryService
     private readonly IUnitOfWork _uow;
     private readonly ILogger<SummaryService> _logger;
     private readonly ISharedContentAccess? _sharedAccess;
+    private readonly ITitleAwareSummarizer? _titleAwareSummarizer;
 
     public SummaryService(
         ISummaryRepository summaries,
@@ -26,8 +27,10 @@ public class SummaryService : ISummaryService
         ITextRankSummarizer summarizer,
         IUnitOfWork uow,
         ILogger<SummaryService> logger,
-        ISharedContentAccess? sharedAccess = null)
+        ISharedContentAccess? sharedAccess = null,
+        ITitleAwareSummarizer? titleAwareSummarizer = null)
     {
+        _titleAwareSummarizer = titleAwareSummarizer;
         _summaries = summaries;
         _documents = documents;
         _sections = sections;
@@ -50,7 +53,9 @@ public class SummaryService : ISummaryService
         if (section is null)
             throw new NotFoundException("Bölüm bulunamadı.");
 
-        var summaryText = _summarizer.Summarize(section.Content, length);
+        // Başlığı kullanan özetleyici kayıtlıysa (yapay zekâ modülü) o tercih edilir
+        var summaryText = _titleAwareSummarizer?.Summarize(section.Content, section.Title, length)
+                          ?? _summarizer.Summarize(section.Content, length);
 
         // FG-4: Aynı bölüm aynı uzunlukta tekrar istendiğinde yeni kayıt açılmaz, mevcut özet döner.
         // Özet metni aynı kaldığı için seslendirmesi de ses önbelleğinden gelir.

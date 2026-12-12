@@ -2,10 +2,12 @@ using SesliAsistan.API.BackgroundJobs;
 using SesliAsistan.API.Extensions;
 using SesliAsistan.API.Hubs;
 using SesliAsistan.API.Middleware;
+using SesliAsistan.API.YapayZeka;
 using SesliAsistan.Business;
 using SesliAsistan.Business.Interfaces;
 using SesliAsistan.DataAccess;
 using SesliAsistan.DataAccess.Context;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -13,6 +15,7 @@ var builder = WebApplication.CreateBuilder(args);
 // ---- Katmanlar (N-Tier) ----
 builder.Services.AddDataAccess(builder.Configuration);   // Veri Erişim Katmanı
 builder.Services.AddBusiness(builder.Configuration);     // İş Katmanı
+builder.Services.AddYapayZekaModulleri(builder.Configuration); // Yapay zekâ modülleri (yedekler, kartlar, özet)
 
 // ---- Sunum Katmanı altyapısı ----
 builder.Services.AddControllers();
@@ -26,6 +29,20 @@ builder.Services.AddAppCaching(builder.Configuration);
 builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>("postgres");
 builder.Services.AddHostedService<DocumentProcessingWorker>();
 builder.Services.AddHostedService<QuizGenerationWorker>();
+builder.Services.AddHostedService<PushNotificationWorker>();
+builder.Services.AddHostedService<AudioPartWorker>();
+
+// Hafta 7: JSON yanıtları Brotli/Gzip ile sıkıştırılır (akış ve konu ağacında ~%70 küçülme).
+// Ses dosyaları (audio/mpeg) zaten sıkıştırılmış olduğu için listeye alınmaz; Range istekleri etkilenmez.
+builder.Services.AddResponseCompression(o =>
+{
+    o.EnableForHttps = true;
+    o.Providers.Add<BrotliCompressionProvider>();
+    o.Providers.Add<GzipCompressionProvider>();
+    o.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(["application/problem+json"]);
+});
+builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
+builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
 
 builder.Services.AddCors(o => o.AddPolicy("mobile", p => p
     .WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [])
@@ -34,6 +51,7 @@ builder.Services.AddCors(o => o.AddPolicy("mobile", p => p
 
 var app = builder.Build();
 
+app.UseResponseCompression();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
 if (app.Environment.IsDevelopment())
@@ -53,8 +71,9 @@ else
 
 app.UseHttpsRedirection();
 app.UseCors("mobile");
-app.UseRateLimiter();
+// Kimlik doğrulama istek sınırından önce çalışır: genel sınır giriş yapmış kullanıcıyı kimliğinden tanır
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapControllers();

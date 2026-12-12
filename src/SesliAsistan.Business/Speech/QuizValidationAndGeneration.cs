@@ -2,7 +2,9 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using SesliAsistan.Business.DTOs.Learning;
+using SesliAsistan.Business.Options;
 
 namespace SesliAsistan.Business.Speech;
 
@@ -135,9 +137,11 @@ public class GroqQuizGenerator : IQuizGenerator
     private readonly IQuizValidator _validator;
     private readonly ILogger<GroqQuizGenerator> _logger;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
+    private readonly string _model;
 
-    public GroqQuizGenerator(HttpClient http, IQuizValidator validator, ILogger<GroqQuizGenerator> logger)
-        : this(http, validator, logger, Task.Delay)
+    public GroqQuizGenerator(HttpClient http, IQuizValidator validator, ILogger<GroqQuizGenerator> logger,
+        IOptions<GroqOptions>? options = null)
+        : this(http, validator, logger, Task.Delay, options?.Value.Model)
     {
     }
 
@@ -146,8 +150,10 @@ public class GroqQuizGenerator : IQuizGenerator
         HttpClient http,
         IQuizValidator validator,
         ILogger<GroqQuizGenerator> logger,
-        Func<TimeSpan, CancellationToken, Task> delay)
+        Func<TimeSpan, CancellationToken, Task> delay,
+        string? model = null)
     {
+        _model = string.IsNullOrWhiteSpace(model) ? GroqOptions.DefaultModel : model;
         _http = http;
         _validator = validator;
         _logger = logger;
@@ -227,7 +233,7 @@ KURALLAR:
 
         var requestBody = new
         {
-            model = "llama-3.3-70b-versatile",
+            model = _model,
             messages = new[]
             {
                 new { role = "system", content = systemPrompt },
