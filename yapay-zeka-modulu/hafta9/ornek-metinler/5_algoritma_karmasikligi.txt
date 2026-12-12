@@ -1,0 +1,5 @@
+Algoritma karmaşıklığı, bir algoritmanın girdi büyüdükçe ne kadar kaynak kullandığını ifade eder. Zaman karmaşıklığı işlem sayısını, alan karmaşıklığı bellek kullanımını ölçer. Karmaşıklık genellikle büyük O gösterimiyle yazılır. Büyük O, en kötü durumdaki büyüme hızını gösterir. Karmaşıklık analizi, algoritmaları donanımdan bağımsız karşılaştırmayı sağlar.
+
+Doğrusal arama bir listeyi baştan sona tarar ve O(n) zaman alır. İkili arama sıralı bir listeyi her adımda ikiye böler. Bu yüzden ikili arama O(log n) zamanda çalışır. Ancak ikili arama için listenin önceden sıralı olması gerekir. Büyük veri kümelerinde ikili arama doğrusal aramadan çok daha hızlıdır.
+
+Kabarcık sıralaması komşu elemanları karşılaştırıp yer değiştirir ve O(n²) zaman alır. Birleştirme sıralaması listeyi ikiye bölüp parçaları sıralı biçimde birleştirir. Birleştirme sıralaması O(n log n) zamanda çalışır ama ek bellek kullanır. Hızlı sıralama ortalamada O(n log n) zaman alır. Sıralama algoritması seçilirken zaman ile bellek arasındaki denge gözetilmelidir.
