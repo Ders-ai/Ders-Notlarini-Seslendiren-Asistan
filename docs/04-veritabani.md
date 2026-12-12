@@ -3,7 +3,7 @@
 Gereksinim Analizi Dokümanındaki modüller esas alınarak ilişkisel bir model hazırlanmıştır. Model EF Core
 "Code-First" yaklaşımıyla kodlanmış; tablo adları, alan uzunlukları, indeksler ve ilişkiler
 `SesliAsistan.DataAccess/Configurations` altındaki Fluent API sınıflarında tanımlanmıştır.
-Veritabanı PostgreSQL 16'dır. Şu anki modelde **22 tablo** vardır.
+Veritabanı PostgreSQL 16'dır. Şu anki modelde **23 tablo** vardır.
 
 ## Modül Grupları
 

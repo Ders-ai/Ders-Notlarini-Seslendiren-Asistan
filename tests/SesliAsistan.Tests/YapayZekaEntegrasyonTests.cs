@@ -171,7 +171,7 @@ public class YapayZekaEntegrasyonTests
 
     // ---- Yardımcılar ----
 
-    private static string AyarDosyasi()
+    internal static string AyarDosyasi()
     {
         var dizin = new DirectoryInfo(AppContext.BaseDirectory);
         while (dizin is not null && !File.Exists(Path.Combine(dizin.FullName, "SesliAsistan.sln")))
@@ -179,7 +179,7 @@ public class YapayZekaEntegrasyonTests
         return Path.Combine(dizin!.FullName, "src", "SesliAsistan.API", "appsettings.json");
     }
 
-    private static ServiceProvider ApiServisleri()
+    internal static ServiceProvider ApiServisleri(Action<IServiceCollection>? ek = null)
     {
         var config = new ConfigurationBuilder()
             .AddJsonFile(AyarDosyasi())
@@ -208,6 +208,7 @@ public class YapayZekaEntegrasyonTests
         services.AddDistributedMemoryCache(); // API'de AddAppCaching ile eklenir
         services.AddBusiness(config);
         services.AddYapayZekaModulleri(config);
+        ek?.Invoke(services);
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
     }
 

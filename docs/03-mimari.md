@@ -16,15 +16,16 @@ flowchart TB
         ctrl["Controller'lar<br/>/api/v1/*"]
         hub["SignalR hub<br/>/hubs/notifications"]
         mw["Ara katmanlar<br/>JWT · RBAC · Rate Limiter<br/>ProblemDetails hata yönetimi"]
-        jobs["Arka plan işleyicileri<br/>belge işleme · test üretimi<br/>ses parçaları · telefon bildirimi"]
+        jobs["Arka plan işleyicileri<br/>belge işleme · test üretimi · ses parçaları<br/>telefon bildirimi · günlük tekrar hatırlatması"]
+        ai["Yapay zekâ modülleri (Hafta 6-9)<br/>yedek zincirleri · kota · kaynak kısıtlı kartlar<br/>paragraf ağırlıklı özet · cümle zamanlaması · indirme paketi"]
     end
 
     subgraph BUS["SesliAsistan.Business · İş katmanı"]
         direction LR
-        svc["Servisler<br/>Auth · Document · Tts · Summary<br/>Flashcard · Quiz · Share · Moderation"]
+        svc["Servisler<br/>Auth · Document · Tts · Summary · Flashcard<br/>Review (Leitner) · Quiz · Share · Moderation"]
         nlp["Metin ve NLP<br/>PdfPig · OpenXML · TextRank<br/>KeyTermExtractor · TextChunker"]
         val["Doğrulama ve güvenlik<br/>FluentValidation · BCrypt · JWT"]
-        ports["Sağlayıcı arayüzleri<br/>ITtsProvider · IQuizGenerator<br/>IFileStorage · IEmailSender"]
+        ports["Sağlayıcı arayüzleri<br/>ITtsProvider · IQuizGenerator · IFileStorage<br/>IFlashcardContentGenerator · ITitleAwareSummarizer"]
     end
 
     subgraph DAL["SesliAsistan.DataAccess · Veri erişim katmanı"]
@@ -51,10 +52,15 @@ flowchart TB
     ctx --> pg
     svc --> redis
     svc --> files
-    ports --> azure
-    ports --> groq
+    ai -. "arayüzleri uygular" .-> ports
+    ai --> azure
+    ai --> groq
     jobs --> expo
 ```
+
+Yapay zekâ modülleri (`yapay-zeka-modulu/hafta6..hafta9`) Business katmanına başvurur; bu yüzden API katmanında
+kaydedilir (`AddYapayZekaModulleri`) ve Business'taki sağlayıcı arayüzlerini uygular. Business modüllere doğrudan
+bağımlı değildir: modül kaydı olmazsa uygulamanın kendi (kural tabanlı) uygulamaları çalışır.
 
 ## Katman Sorumlulukları
 

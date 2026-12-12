@@ -19,12 +19,12 @@ Son sütun, gereksinimin backend'de hangi bileşenle karşılandığını göste
 | FG-1 | Hesap Yönetimi | Kayıt, giriş-çıkış, profil güncelleme, şifre sıfırlama | M | `AuthController`, `UsersController`, `AuthService` |
 | FG-2 | Belge Yükleme | PDF/.docx yükleme, yapıyı koruyarak metin çıkarma, hata uyarısı, listeleme ve silme | M | `DocumentsController`, `DocumentService`, `DocumentProcessingWorker` |
 | FG-3 | Seslendirme | Doğal Türkçe ses, oynat/duraklat, sarma, kaldığı yerden devam, hız ve ses seçimi | M | `TtsService`, `AudioController`, `ListeningProgressService` |
-| FG-4 | Sesli Özet | Kısa/orta/detaylı, seslendirilebilir özet | M | `SummaryService`, `TextRankSummarizer` |
+| FG-4 | Sesli Özet | Kısa/orta/detaylı, seslendirilebilir özet | M | `SummaryService`, paragraf ağırlıklı özetleyici (yapay zekâ modülü, Hafta 9) |
 | FG-5 | Konu Ağacı | Başlık hiyerarşisinden gezinme, seçilen bölümü dinleme | M | `HeadingDetector`, `SectionBuilder`, `document_sections` |
-| FG-6 | Kart ve Testler | Otomatik bilgi kartı, GenAI ile çoktan seçmeli test, puanlama, başarı geçmişi | M | `FlashcardService`, `QuizService`, `GroqQuizGenerator` |
+| FG-6 | Kart ve Testler | Otomatik bilgi kartı, GenAI ile çoktan seçmeli test, puanlama, başarı geçmişi | M | `FlashcardService` (kaynak kısıtlı GenAI kartları), `ReviewService` (Leitner aralıklı tekrar), `QuizService` |
 | FG-7 | İşbirlikçi Ağ | Arkadaşlık, gizlilik düzeyli paylaşım, çalışma grupları, bildirimler | S | `Friendship/Share/StudyGroup/Feed/NotificationService`, `NotificationHub` |
 | FG-8 | Yönetim Paneli | Kullanıcı ve içerik yönetimi, şikâyet inceleme, içerik kaldırma | S | `AdminController`, `ModerationService` |
-| FG-9 | Ek Özellikler | Okunan cümleyi vurgulama, çevrimdışı dinleme, görsel zihin haritası | C | Mobil istemci ve yapay zekâ modülü |
+| FG-9 | Ek Özellikler | Okunan cümleyi vurgulama, çevrimdışı dinleme, görsel zihin haritası | C | Cümle zamanlaması ve indirme paketi: `OfflineAudioController` + yapay zekâ modülü (Hafta 8); zihin haritası yapılmadı |
 
 ## Fonksiyonel Olmayan Gereksinimler
 
