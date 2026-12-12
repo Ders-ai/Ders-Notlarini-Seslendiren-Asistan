@@ -1,0 +1,5 @@
+Süreç, çalışmakta olan bir programın bellekteki örneğidir. Her sürecin kendine ait bir adres alanı, program sayacı ve yazmaç değerleri vardır. İşletim sistemi süreçleri süreç kontrol bloğu ile izler. Bir program birden fazla süreç olarak aynı anda çalışabilir. Süreç kavramı, işletim sisteminin kaynakları paylaştırmasının temelidir.
+
+Bir süreç yeni, hazır, çalışıyor, bekliyor ve sonlandı durumlarından birinde bulunur. Hazır durumdaki süreçler işlemciyi kullanmak için sırada bekler. Giriş çıkış isteği yapan süreç bekliyor durumuna geçer. İstek tamamlanınca süreç yeniden hazır kuyruğuna alınır. Durum geçişleri, işlemcinin boşa harcanmasını önler.
+
+Zamanlayıcı, hazır kuyruğundaki hangi sürecin işlemciyi alacağına karar verir. İlk gelen ilk hizmet alır algoritması basittir ancak kısa işler uzun işlerin arkasında bekleyebilir. Zaman dilimli sıralı algoritma her sürece eşit süre verir. Öncelikli zamanlamada düşük öncelikli süreçler uzun süre bekleyebilir. Zamanlama algoritması seçimi, bekleme süresi ile adalet arasında bir dengedir.
