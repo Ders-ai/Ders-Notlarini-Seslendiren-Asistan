@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SesliAsistan.API.Extensions;
+using SesliAsistan.Business.DTOs.Documents;
 using SesliAsistan.Business.DTOs.Social;
 using SesliAsistan.Business.Interfaces;
 
@@ -50,4 +51,29 @@ public class AdminController : ControllerBase
     [ProducesResponseType<AdminStatsDto>(StatusCodes.Status200OK)]
     public async Task<ActionResult<AdminStatsDto>> GetStats(CancellationToken ct) =>
         Ok(await _moderation.GetStatsAsync(User.GetUserId(), ct));
+
+    /// <summary>Kullanıcı listesi: ad veya e-postaya göre arama, sayfalı (en yeni önce).</summary>
+    [HttpGet("api/v1/admin/users")]
+    [ProducesResponseType<PagedResult<AdminUserDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResult<AdminUserDto>>> GetUsers(
+        [FromServices] IAdminQueryService admin,
+        [FromQuery] string? search = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        CancellationToken ct = default) =>
+        Ok(await admin.GetUsersAsync(search, page, pageSize, ct));
+
+    /// <summary>Kullanıcı ayrıntısı: belge, paylaşım, kaldırılan içerik ve gelen şikâyet sayıları.</summary>
+    [HttpGet("api/v1/admin/users/{id:guid}")]
+    [ProducesResponseType<AdminUserDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<AdminUserDto>> GetUser(Guid id, [FromServices] IAdminQueryService admin, CancellationToken ct) =>
+        Ok(await admin.GetUserAsync(id, ct));
+
+    /// <summary>Denetim kaydı: yöneticilerin işlemleri (en yeni önce, en fazla 200).</summary>
+    [HttpGet("api/v1/admin/audit")]
+    [ProducesResponseType<IReadOnlyList<AuditEntryDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<AuditEntryDto>>> GetAudit(
+        [FromServices] IAdminQueryService admin, [FromQuery] int limit = 50, CancellationToken ct = default) =>
+        Ok(await admin.GetAuditAsync(limit, ct));
 }

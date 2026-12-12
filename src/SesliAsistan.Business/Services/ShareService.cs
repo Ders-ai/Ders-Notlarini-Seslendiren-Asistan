@@ -58,7 +58,7 @@ public class ShareService : IShareService
                 if (summary is null || summary.OwnerId != userId)
                     throw new NotFoundException("Paylaşılacak özet bulunamadı.");
                 title = $"Özet ({summary.Length})";
-                itemCount = 1;
+                itemCount = 0; // akışla aynı: özetlerde öğe sayısı 0
                 break;
 
             case SharedContentType.FlashcardDeck:
@@ -147,6 +147,7 @@ public class ShareService : IShareService
 
         var owner = await _users.GetByIdAsync(userId, ct);
         await NotifyGroupIfNewAsync(share, previousGroupId, owner?.FullName, ct);
+        var counts = await _shares.GetItemCountsAsync([share], ct);
 
         return new FeedItemDto(
             share.Id,
@@ -155,8 +156,23 @@ public class ShareService : IShareService
             share.Title,
             new UserSummaryDto(userId, owner?.FullName ?? "Öğrenci"),
             share.Privacy,
-            1,
+            counts.TryGetValue(share.ContentId, out var count) ? count : 0,
             share.CreatedAt);
+    }
+
+    public async Task DeleteShareAsync(Guid userId, Guid shareId, CancellationToken ct = default)
+    {
+        var share = await _shares.GetByIdAsync(shareId, ct);
+        if (share is null || share.OwnerId != userId)
+            throw new NotFoundException("Paylaşım bulunamadı.");
+
+        // Yönetici tarafından kaldırılan içerik denetim kaydıyla birlikte saklanır; sahibi yalnızca kendi
+        // aktif paylaşımını geri alabilir
+        if (share.IsRemoved)
+            throw new BusinessValidationException("Share", "Yönetici tarafından kaldırılan paylaşım silinemez.");
+
+        _shares.Remove(share);
+        await _uow.SaveChangesAsync(ct);
     }
 
     /// <summary>

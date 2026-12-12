@@ -11,6 +11,7 @@ namespace SesliAsistan.Business.Services;
 
 public class ModerationService : IModerationService
 {
+    private readonly IShareAccessHandler? _shareAccess;
     private readonly IContentReportRepository _reports;
     private readonly ISharedContentRepository _shares;
     private readonly IUserRepository _users;
@@ -37,8 +38,10 @@ public class ModerationService : IModerationService
         IQuizRepository quizzes,
         IUnitOfWork uow,
         ILogger<ModerationService> logger,
-        INotificationService? notifications = null)
+        INotificationService? notifications = null,
+        IShareAccessHandler? shareAccess = null)
     {
+        _shareAccess = shareAccess;
         _reports = reports;
         _shares = shares;
         _users = users;
@@ -56,6 +59,9 @@ public class ModerationService : IModerationService
     {
         var share = await _shares.GetByIdAsync(request.SharedContentId, ct);
         if (share is null || share.IsRemoved)
+            throw new NotFoundException("Şikâyet edilecek içerik bulunamadı.");
+        // Kullanıcı yalnızca görebildiği içeriği şikâyet edebilir; görmediği içeriğin varlığı da sızdırılmaz (404)
+        if (_shareAccess is not null && !await _shareAccess.CanAccessAsync(userId, share, ct))
             throw new NotFoundException("Şikâyet edilecek içerik bulunamadı.");
 
         // Kural 1: Kullanıcı aynı içeriği yalnızca 1 kez şikâyet edebilir
