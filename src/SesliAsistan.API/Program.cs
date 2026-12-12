@@ -2,6 +2,7 @@ using SesliAsistan.API.BackgroundJobs;
 using SesliAsistan.API.Extensions;
 using SesliAsistan.API.Hubs;
 using SesliAsistan.API.Middleware;
+using SesliAsistan.API.YapayZeka;
 using SesliAsistan.Business;
 using SesliAsistan.Business.Interfaces;
 using SesliAsistan.DataAccess;
@@ -14,6 +15,7 @@ var builder = WebApplication.CreateBuilder(args);
 // ---- Katmanlar (N-Tier) ----
 builder.Services.AddDataAccess(builder.Configuration);   // Veri Erişim Katmanı
 builder.Services.AddBusiness(builder.Configuration);     // İş Katmanı
+builder.Services.AddYapayZekaModulleri(builder.Configuration); // Yapay zekâ modülleri (yedekler, kartlar, özet)
 
 // ---- Sunum Katmanı altyapısı ----
 builder.Services.AddControllers();

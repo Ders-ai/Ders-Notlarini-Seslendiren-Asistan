@@ -24,6 +24,10 @@ public class FlashcardService : IFlashcardService
     private readonly ISharedContentAccess? _sharedAccess;
 
     private readonly IGenericRepository<FlashcardCorrection>? _corrections;
+    private readonly IFlashcardContentGenerator? _contentGenerator;
+
+    /// <summary>Dış üreticiden istenen kart sayısı.</summary>
+    public const int GeneratedCardCount = 10;
 
     public FlashcardService(
         IFlashcardDeckRepository decks,
@@ -36,8 +40,10 @@ public class FlashcardService : IFlashcardService
         IUnitOfWork uow,
         ILogger<FlashcardService> logger,
         ISharedContentAccess? sharedAccess = null,
-        IGenericRepository<FlashcardCorrection>? corrections = null)
+        IGenericRepository<FlashcardCorrection>? corrections = null,
+        IFlashcardContentGenerator? contentGenerator = null)
     {
+        _contentGenerator = contentGenerator;
         _corrections = corrections;
         _decks = decks;
         _cards = cards;
@@ -67,7 +73,6 @@ public class FlashcardService : IFlashcardService
             throw new NotFoundException("Bölüm bulunamadı.");
 
         var text = section.Content ?? string.Empty;
-        var terms = _termExtractor.ExtractKeyTerms(text, section.Title);
 
         var deckTitle = !string.IsNullOrWhiteSpace(request?.Title)
             ? request.Title.Trim()
@@ -81,19 +86,36 @@ public class FlashcardService : IFlashcardService
             Privacy = PrivacyLevel.Private
         };
 
-        int order = 0;
-        foreach (var term in terms)
+        // Önce dış üretici (kaynak kısıtlı GenAI kartları); kullanılamazsa kural tabanlı üretim
+        var generated = await TryGenerateAsync(documentId, sectionId, text, ct);
+        foreach (var card in generated)
         {
-            // Tanım kalıbıyla bulunmayan (kavramın geçtiği cümleden alınan) tanımlar düşük güvenli işaretlenir
-            var match = _definitionMatcher.Match(term.Term, text);
             deck.Cards.Add(new Flashcard
             {
                 DeckId = deck.Id,
-                Front = term.Term,
-                Back = match?.Definition ?? $"{term.Term} kavramı bu bölümde açıklanmıştır.",
-                OrderIndex = order++,
-                NeedsReview = match is not { FromPattern: true }
+                Front = card.Front,
+                Back = card.Back,
+                OrderIndex = deck.Cards.Count,
+                NeedsReview = card.NeedsReview
             });
+        }
+
+        if (generated.Count == 0)
+        {
+            int order = 0;
+            foreach (var term in _termExtractor.ExtractKeyTerms(text, section.Title))
+            {
+                // Tanım kalıbıyla bulunmayan (kavramın geçtiği cümleden alınan) tanımlar düşük güvenli işaretlenir
+                var match = _definitionMatcher.Match(term.Term, text);
+                deck.Cards.Add(new Flashcard
+                {
+                    DeckId = deck.Id,
+                    Front = term.Term,
+                    Back = match?.Definition ?? $"{term.Term} kavramı bu bölümde açıklanmıştır.",
+                    OrderIndex = order++,
+                    NeedsReview = match is not { FromPattern: true }
+                });
+            }
         }
 
         // Eğer hiç terim çıkmadıysa en azından başlık için bir kart oluştur
@@ -189,6 +211,25 @@ public class FlashcardService : IFlashcardService
         await _uow.SaveChangesAsync(ct);
 
         return new FlashcardDto(card.Id, card.Front, card.Back, card.OrderIndex, card.NeedsReview);
+    }
+
+    private async Task<IReadOnlyList<GeneratedFlashcard>> TryGenerateAsync(
+        Guid documentId, Guid sectionId, string text, CancellationToken ct)
+    {
+        if (_contentGenerator is null || string.IsNullOrWhiteSpace(text))
+            return [];
+
+        try
+        {
+            return (await _contentGenerator.GenerateAsync(documentId, sectionId, GeneratedCardCount, ct))
+                .Where(c => !string.IsNullOrWhiteSpace(c.Front) && !string.IsNullOrWhiteSpace(c.Back))
+                .ToList();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Kart üretici kullanılamadı; kural tabanlı kartlar üretiliyor.");
+            return [];
+        }
     }
 
     public async Task DeleteDeckAsync(Guid userId, Guid deckId, CancellationToken ct = default)

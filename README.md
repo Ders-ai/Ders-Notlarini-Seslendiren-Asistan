@@ -12,9 +12,25 @@ Tasarım belgeleri (gereksinim analizi, mimari ve ER diyagramları) [`docs/`](do
 | `SesliAsistan.DataAccess` | EF Core `AppDbContext`, Fluent API konfigürasyonları, repository'ler, Unit of Work |
 | `SesliAsistan.Business` | İş kuralları, DTO'lar, doğrulama (FluentValidation), JWT/BCrypt, metin çıkarma (PdfPig, OpenXML), NLP (TextRank, KeyTermExtractor), TTS ve GenAI |
 | `SesliAsistan.API` | Controller'lar (61 uç nokta), SignalR hub (`/hubs/notifications`), arka plan işleyicileri (belge işleme, test üretimi, ses parçaları, telefon bildirimleri), kimlik doğrulama, RBAC, kullanıcı/IP bazlı istek sınırı, yanıt sıkıştırma, Swagger |
-| `SesliAsistan.Tests` | xUnit birim testleri (176 senaryo) |
+| `SesliAsistan.Tests` | xUnit birim testleri (185 senaryo) |
 
 Bağımlılık yönü: `API → Business → DataAccess → Entities`
+
+### Yapay zekâ modülleri
+
+`yapay-zeka-modulu/hafta6..hafta9` altındaki modüller (Yunus Dik) API'ye bağlıdır
+(`src/SesliAsistan.API/YapayZeka/YapayZekaModulKaydi.cs`, `AddYapayZekaModulleri`):
+
+| Modül | Uygulamaya etkisi |
+|---|---|
+| Hafta 6 | Seslendirme Azure → Piper, test soruları Groq → Ollama → kural tabanlı yedek zinciriyle üretilir |
+| Hafta 7 | Azure karakter ve Groq istek kotaları sayılır; kota dolmadan yedeğe geçilir |
+| Hafta 8 | Anahtar terim filtresi ve geniş tanım kalıpları (daha doğru bilgi kartları) |
+| Hafta 9 | Bilgi kartları kaynak kısıtlı GenAI istemiyle üretilir (arka yüzde kaynak alıntısı); kısa özet paragraf başı/sonu ağırlıklıdır |
+
+Modüller Business'a başvurduğu için Business onları doğrudan çağırmaz: `IFlashcardContentGenerator` ve
+`ITitleAwareSummarizer` arayüzleri API'deki adaptörlerle modüllere bağlanır. Groq kullanılamazsa kartlar
+kural tabanlı üretilir. Piper ve Ollama yedekleri varsayılan olarak kapalıdır (`Piper:Enabled`, `Ollama:Enabled`).
 
 ## Çalıştırma
 
@@ -23,7 +39,7 @@ docker compose up -d                       # PostgreSQL + Redis
 dotnet tool install --global dotnet-ef     # bir kez
 dotnet ef database update -p src/SesliAsistan.DataAccess -s src/SesliAsistan.API
 dotnet run --project src/SesliAsistan.API  # Swagger: https://localhost:7180/swagger
-dotnet test                                # 176 birim testi çalıştırır
+dotnet test                                # 185 birim testi çalıştırır
 ```
 
 Migration'lar depoda hazırdır; yeni migration oluşturmaya gerek yoktur. Geliştirme ortamında (`Development`)
@@ -32,8 +48,9 @@ API açılırken bekleyen migration'lar otomatik uygulanır, `dotnet ef database
 Redis kullanmak için `appsettings.json` → `ConnectionStrings:Redis` alanına `localhost:6379` yazın;
 boş bırakılırsa bellek içi önbellek kullanılır.
 
-Test soruları Groq API ile üretilir. `Groq:ApiKey` boş bırakılırsa metinden kural tabanlı
-sahte (mock) sorular üretilir; geliştirmede anahtar `dotnet user-secrets set "Groq:ApiKey" "..."` ile verilir.
+Test soruları ve bilgi kartları Groq API ile üretilir. `Groq:ApiKey` boş bırakılırsa metinden kural tabanlı
+sorular ve kartlar üretilir; geliştirmede anahtar `dotnet user-secrets set "Groq:ApiKey" "..."` ile verilir.
+Model `openai/gpt-oss-120b`'dir: Groq, önceki `llama-3.3-70b-versatile` modelini 16 Ağustos 2026'da kapattı.
 
 Telefon bildirimleri Expo'nun ücretsiz push servisiyle gönderilir (`ExpoPush` bölümü). Expo hesabında
 "push security" açıksa erişim anahtarı `dotnet user-secrets set "ExpoPush:AccessToken" "..."` ile verilir;

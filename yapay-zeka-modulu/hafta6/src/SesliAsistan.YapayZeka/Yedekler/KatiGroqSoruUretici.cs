@@ -41,7 +41,7 @@ public class KatiGroqSoruUretici : IQuizGenerator
 
         var govde = new
         {
-            model = string.IsNullOrWhiteSpace(_options.Model) ? "llama-3.3-70b-versatile" : _options.Model,
+            model = string.IsNullOrWhiteSpace(_options.Model) ? GroqOptions.DefaultModel : _options.Model,
             messages = new[]
             {
                 new { role = "system", content = SoruJson.SistemIstemi },
