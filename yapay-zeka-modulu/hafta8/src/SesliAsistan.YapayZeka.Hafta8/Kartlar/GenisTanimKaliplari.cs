@@ -28,12 +28,18 @@ public class GenisTanimEslestirici : IDefinitionMatcher
 
     public GenisTanimEslestirici(IDefinitionMatcher ic) => _ic = ic;
 
-    public string? FindDefinition(string term, string text)
+    public string? FindDefinition(string term, string text) => Match(term, text)?.Definition;
+
+    /// <summary>
+    /// Uygulamanın eşleşmesi güçlü bir kalıptan gelmiyorsa yeni kalıplarla tekrar arar. Yeni kalıpla bulunan tanım
+    /// da kalıp kaynaklı (FromPattern = true) sayılır; böylece kart "Düzenlemeniz önerilir" etiketi almaz.
+    /// </summary>
+    public DefinitionMatch? Match(string term, string text)
     {
-        var tanim = _ic.FindDefinition(term, text);
-        if (string.IsNullOrWhiteSpace(term) || string.IsNullOrWhiteSpace(text)) return tanim;
+        var eslesme = _ic.Match(term, text);
+        if (string.IsNullOrWhiteSpace(term) || string.IsNullOrWhiteSpace(text)) return eslesme;
         // Güçlü kalıplar ("X: ...", "denir", "adlandırılır") her zaman öncelikli
-        if (tanim is not null && GucluKalip(term, tanim, text)) return tanim;
+        if (eslesme is not null && GucluKalip(term, eslesme.Definition, text)) return eslesme;
 
         var kok = KeyTermExtractor.GetF5Stem(term);
         foreach (var cumle in TextChunker.SplitIntoSentences(text))
@@ -41,10 +47,10 @@ public class GenisTanimEslestirici : IDefinitionMatcher
             if (!GenisTanimKaliplari.Kalip.IsMatch(cumle)) continue;
             if (!TerimIceriyor(cumle, term, kok)) continue;
             var c = cumle.Trim();
-            return c.EndsWith('.') || c.EndsWith('!') || c.EndsWith('?') ? c : c + ".";
+            return new DefinitionMatch(c.EndsWith('.') || c.EndsWith('!') || c.EndsWith('?') ? c : c + ".", true);
         }
         // Yeni kalıp yoksa uygulamanın sonucu (zayıf "-dır" kalıbı ya da terim cümlesi) aynen döner
-        return tanim;
+        return eslesme;
     }
 
     private static readonly Regex GucluFiil = new(@"\b(?:denir|denilir|adlandırılır|denmektedir)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
