@@ -62,8 +62,8 @@ int adet = int.TryParse(Arg("--adet"), out var a) ? a : 6;
 var cikti = Arg("--cikti") ?? "kart_inceleme.md";
 
 using var loggerFactory = LoggerFactory.Create(b => b.AddConsole().SetMinimumLevel(LogLevel.Warning));
-var model = new GroqKartModeli(new HttpClient { Timeout = TimeSpan.FromSeconds(60) },
-    Options.Create(new GroqOptions { ApiKey = anahtar, Model = Environment.GetEnvironmentVariable("GROQ_MODEL") ?? "llama-3.3-70b-versatile" }));
+var model = new GroqKartModeli(new HttpClient(new KotaBeklemeIsleyici { InnerHandler = new HttpClientHandler() }) { Timeout = TimeSpan.FromMinutes(5) },
+    Options.Create(new GroqOptions { ApiKey = anahtar, Model = Environment.GetEnvironmentVariable("GROQ_MODEL") ?? GroqKartModeli.VarsayilanModel }));
 var kural = new GuvenliKartUretici(new TerimFiltresi(new KeyTermExtractor()), new GenisTanimEslestirici(new DefinitionMatcher()),
     new GenisKartGuvenDegerlendirici());
 
@@ -109,4 +109,26 @@ sealed class TekBolum(BolumIcerigi bolum) : IBolumOkuyucu
 {
     public Task<BolumIcerigi?> OkuAsync(Guid belgeId, Guid bolumId, CancellationToken ct = default) =>
         Task.FromResult<BolumIcerigi?>(bolumId == bolum.Id ? bolum : null);
+}
+
+/// <summary>
+/// Yalnızca inceleme aracı için: Groq 429 (dakikalık kota) dönerse Retry-After kadar (yoksa 20/40/60 sn) bekleyip
+/// en fazla 3 kez yeniden dener. Böylece son belgeler kural tabanlı yedeğe düşmez.
+/// </summary>
+sealed class KotaBeklemeIsleyici : DelegatingHandler
+{
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage istek, CancellationToken ct)
+    {
+        if (istek.Content is not null) await istek.Content.LoadIntoBufferAsync();
+        for (int deneme = 1; ; deneme++)
+        {
+            var yanit = await base.SendAsync(istek, ct);
+            if ((int)yanit.StatusCode != 429 || deneme > 3) return yanit;
+            var bekle = yanit.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(20 * deneme);
+            if (bekle > TimeSpan.FromSeconds(90)) bekle = TimeSpan.FromSeconds(90);
+            yanit.Dispose();
+            Console.WriteLine($"  Groq 429: {bekle.TotalSeconds:0} sn bekleniyor ({deneme}/3)...");
+            await Task.Delay(bekle, ct);
+        }
+    }
 }

@@ -23,6 +23,8 @@ public interface IKartModeli
 public class GroqKartModeli : IKartModeli
 {
     public const string Adres = "https://api.groq.com/openai/v1/chat/completions";
+    /// <summary>Groq llama-3.3-70b-versatile modelini 16 Ağustos 2026'da kapattı (HTTP 404); önerilen yerine geçen model.</summary>
+    public const string VarsayilanModel = "openai/gpt-oss-120b";
     private readonly HttpClient _http;
     private readonly GroqOptions _options;
     private readonly IKotaSayaci? _kota;
@@ -45,7 +47,7 @@ public class GroqKartModeli : IKartModeli
 
         var govde = new
         {
-            model = string.IsNullOrWhiteSpace(_options.Model) ? "llama-3.3-70b-versatile" : _options.Model,
+            model = string.IsNullOrWhiteSpace(_options.Model) ? VarsayilanModel : _options.Model,
             messages = new[]
             {
                 new { role = "system", content = sistemIstemi },
