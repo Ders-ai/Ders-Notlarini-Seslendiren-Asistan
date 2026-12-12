@@ -182,7 +182,7 @@ static async Task<int> TestTabloAsync(Dictionary<string, string> s)
     var dogrulayici = new QuizValidator();
     using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(120) };
     var groq = new KatiGroqSoruUretici(http, dogrulayici,
-        Options.Create(new GroqOptions { ApiKey = Environment.GetEnvironmentVariable("GROQ_API_KEY") ?? "", Model = "llama-3.3-70b-versatile" }),
+        Options.Create(new GroqOptions { ApiKey = Environment.GetEnvironmentVariable("GROQ_API_KEY") ?? "", Model = GroqOptions.DefaultModel }),
         logFactory.CreateLogger<KatiGroqSoruUretici>());
     var ollama = new OllamaSoruUretici(http, dogrulayici, Options.Create(new OllamaOptions
     {
