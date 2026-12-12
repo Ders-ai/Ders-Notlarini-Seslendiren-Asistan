@@ -19,5 +19,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\SesliAsistan.Business\SesliAsistan.Business.csproj" />
+    <!-- Yapay zekâ modülleri: Hafta 9 başvurusu Hafta 6-8'i de dolaylı olarak getirir -->
+    <ProjectReference Include="..\..\yapay-zeka-modulu\hafta9\src\SesliAsistan.YapayZeka.Hafta9\SesliAsistan.YapayZeka.Hafta9.csproj" />
   </ItemGroup>
 </Project>

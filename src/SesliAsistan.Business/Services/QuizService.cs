@@ -23,6 +23,7 @@ public class QuizService : IQuizService
     private readonly ILogger<QuizService> _logger;
     private readonly IQuizGenerationQueue? _queue;
     private readonly ISharedContentAccess? _sharedAccess;
+    private readonly INotificationService? _notifications;
 
     public const int MaxDailyQuizzesPerUser = 10;
 
@@ -39,7 +40,8 @@ public class QuizService : IQuizService
         IUnitOfWork uow,
         ILogger<QuizService> logger,
         IQuizGenerationQueue? queue = null,
-        ISharedContentAccess? sharedAccess = null)
+        ISharedContentAccess? sharedAccess = null,
+        INotificationService? notifications = null)
     {
         _quizzes = quizzes;
         _questions = questions;
@@ -51,6 +53,7 @@ public class QuizService : IQuizService
         _logger = logger;
         _queue = queue;
         _sharedAccess = sharedAccess;
+        _notifications = notifications;
     }
 
     public async Task<QuizDetailDto> CreateQuizAsync(Guid userId, Guid documentId, CreateQuizRequest request, CancellationToken ct = default)
@@ -176,6 +179,32 @@ public class QuizService : IQuizService
             }
             quiz.Status = QuizStatus.Failed;
             await _uow.SaveChangesAsync(ct);
+        }
+
+        await NotifyOwnerAsync(quiz, ct);
+    }
+
+    /// <summary>FG-7: Test hazır olduğunda (veya üretilemediğinde) sahibine bildirim; dokununca test ekranı açılır.</summary>
+    private async Task NotifyOwnerAsync(Quiz quiz, CancellationToken ct)
+    {
+        if (_notifications is null) return;
+
+        try
+        {
+            var ready = quiz.Status == QuizStatus.Ready;
+            await _notifications.SendNotificationAsync(
+                quiz.OwnerId,
+                NotificationType.QuizReady,
+                ready ? "Testin Hazır" : "Test Oluşturulamadı",
+                ready
+                    ? $"\"{quiz.Title}\" testi {quiz.Questions.Count} soruyla hazır."
+                    : $"\"{quiz.Title}\" için soru üretilemedi. Lütfen daha sonra tekrar deneyin.",
+                targetId: quiz.Id,
+                ct: ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Test bildirimi gönderilemedi: {QuizId}", quiz.Id);
         }
     }
 

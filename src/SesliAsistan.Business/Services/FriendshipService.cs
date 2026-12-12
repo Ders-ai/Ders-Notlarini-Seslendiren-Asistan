@@ -78,9 +78,11 @@ public class FriendshipService : IFriendshipService
                 var currentUser = await _users.GetByIdAsync(currentUserId, ct);
                 await _notifications.SendNotificationAsync(
                     addresseeId,
+                    NotificationType.FriendAccepted,
                     "Arkadaşlık İsteği Kabul Edildi",
                     $"{currentUser?.FullName ?? "Bir kullanıcı"} ile artık arkadaşsınız.",
-                    ct);
+                    targetId: existing.Id,
+                    ct: ct);
 
                 return new FriendDto(existing.Id, addressee.Id, addressee.FullName, existing.Status, false, existing.CreatedAt);
             }
@@ -103,9 +105,11 @@ public class FriendshipService : IFriendshipService
                 var requester = await _users.GetByIdAsync(currentUserId, ct);
                 await _notifications.SendNotificationAsync(
                     addresseeId,
+                    NotificationType.FriendRequest,
                     "Yeni Arkadaşlık İsteği",
                     $"{requester?.FullName ?? "Bir kullanıcı"} size arkadaşlık isteği gönderdi.",
-                    ct);
+                    targetId: existing.Id,
+                    ct: ct);
 
                 return new FriendDto(existing.Id, addressee.Id, addressee.FullName, existing.Status, true, existing.CreatedAt);
             }
@@ -124,9 +128,11 @@ public class FriendshipService : IFriendshipService
         var sender = await _users.GetByIdAsync(currentUserId, ct);
         await _notifications.SendNotificationAsync(
             addresseeId,
+            NotificationType.FriendRequest,
             "Yeni Arkadaşlık İsteği",
             $"{sender?.FullName ?? "Bir kullanıcı"} size arkadaşlık isteği gönderdi.",
-            ct);
+            targetId: friendship.Id,
+            ct: ct);
 
         return new FriendDto(friendship.Id, addressee.Id, addressee.FullName, friendship.Status, true, friendship.CreatedAt);
     }
@@ -151,9 +157,11 @@ public class FriendshipService : IFriendshipService
         {
             await _notifications.SendNotificationAsync(
                 friendship.RequesterId,
+                NotificationType.FriendAccepted,
                 "Arkadaşlık İsteği Kabul Edildi",
                 $"{friendship.Addressee.FullName} arkadaşlık isteğinizi kabul etti.",
-                ct);
+                targetId: friendship.Id,
+                ct: ct);
         }
 
         return new FriendDto(

@@ -8,13 +8,29 @@ Tasarım belgeleri (gereksinim analizi, mimari ve ER diyagramları) [`docs/`](do
 
 | Proje | Sorumluluk |
 |---|---|
-| `SesliAsistan.Entities` | Varlık (entity) sınıfları ve enum'lar (19 tablo) — hiçbir katmana bağımlı değil |
+| `SesliAsistan.Entities` | Varlık (entity) sınıfları ve enum'lar (21 tablo) — hiçbir katmana bağımlı değil |
 | `SesliAsistan.DataAccess` | EF Core `AppDbContext`, Fluent API konfigürasyonları, repository'ler, Unit of Work |
 | `SesliAsistan.Business` | İş kuralları, DTO'lar, doğrulama (FluentValidation), JWT/BCrypt, metin çıkarma (PdfPig, OpenXML), NLP (TextRank, KeyTermExtractor), TTS ve GenAI |
-| `SesliAsistan.API` | Controller'lar (56 uç nokta), SignalR hub (`/hubs/notifications`), arka plan işleyicileri (belge işleme, test üretimi), kimlik doğrulama, RBAC, Rate Limiting, Swagger |
-| `SesliAsistan.Tests` | xUnit birim testleri (145 senaryo) |
+| `SesliAsistan.API` | Controller'lar (61 uç nokta), SignalR hub (`/hubs/notifications`), arka plan işleyicileri (belge işleme, test üretimi, ses parçaları, telefon bildirimleri), kimlik doğrulama, RBAC, kullanıcı/IP bazlı istek sınırı, yanıt sıkıştırma, Swagger |
+| `SesliAsistan.Tests` | xUnit birim testleri (185 senaryo) |
 
 Bağımlılık yönü: `API → Business → DataAccess → Entities`
+
+### Yapay zekâ modülleri
+
+`yapay-zeka-modulu/hafta6..hafta9` altındaki modüller (Yunus Dik) API'ye bağlıdır
+(`src/SesliAsistan.API/YapayZeka/YapayZekaModulKaydi.cs`, `AddYapayZekaModulleri`):
+
+| Modül | Uygulamaya etkisi |
+|---|---|
+| Hafta 6 | Seslendirme Azure → Piper, test soruları Groq → Ollama → kural tabanlı yedek zinciriyle üretilir |
+| Hafta 7 | Azure karakter ve Groq istek kotaları sayılır; kota dolmadan yedeğe geçilir |
+| Hafta 8 | Anahtar terim filtresi ve geniş tanım kalıpları (daha doğru bilgi kartları) |
+| Hafta 9 | Bilgi kartları kaynak kısıtlı GenAI istemiyle üretilir (arka yüzde kaynak alıntısı); kısa özet paragraf başı/sonu ağırlıklıdır |
+
+Modüller Business'a başvurduğu için Business onları doğrudan çağırmaz: `IFlashcardContentGenerator` ve
+`ITitleAwareSummarizer` arayüzleri API'deki adaptörlerle modüllere bağlanır. Groq kullanılamazsa kartlar
+kural tabanlı üretilir. Piper ve Ollama yedekleri varsayılan olarak kapalıdır (`Piper:Enabled`, `Ollama:Enabled`).
 
 ## Çalıştırma
 
@@ -23,7 +39,7 @@ docker compose up -d                       # PostgreSQL + Redis
 dotnet tool install --global dotnet-ef     # bir kez
 dotnet ef database update -p src/SesliAsistan.DataAccess -s src/SesliAsistan.API
 dotnet run --project src/SesliAsistan.API  # Swagger: https://localhost:7180/swagger
-dotnet test                                # 145 birim testi çalıştırır
+dotnet test                                # 185 birim testi çalıştırır
 ```
 
 Migration'lar depoda hazırdır; yeni migration oluşturmaya gerek yoktur. Geliştirme ortamında (`Development`)
@@ -32,8 +48,15 @@ API açılırken bekleyen migration'lar otomatik uygulanır, `dotnet ef database
 Redis kullanmak için `appsettings.json` → `ConnectionStrings:Redis` alanına `localhost:6379` yazın;
 boş bırakılırsa bellek içi önbellek kullanılır.
 
-Test soruları Groq API ile üretilir. `Groq:ApiKey` boş bırakılırsa metinden kural tabanlı
-sahte (mock) sorular üretilir; geliştirmede anahtar `dotnet user-secrets set "Groq:ApiKey" "..."` ile verilir.
+Test soruları ve bilgi kartları Groq API ile üretilir. `Groq:ApiKey` boş bırakılırsa metinden kural tabanlı
+sorular ve kartlar üretilir; geliştirmede anahtar `dotnet user-secrets set "Groq:ApiKey" "..."` ile verilir.
+Model `openai/gpt-oss-120b`'dir: Groq, önceki `llama-3.3-70b-versatile` modelini 16 Ağustos 2026'da kapattı.
+
+Telefon bildirimleri Expo'nun ücretsiz push servisiyle gönderilir (`ExpoPush` bölümü). Expo hesabında
+"push security" açıksa erişim anahtarı `dotnet user-secrets set "ExpoPush:AccessToken" "..."` ile verilir;
+`ExpoPush:Enabled=false` gönderimi kapatır.
+
+Yük testi (k6, 100 eşzamanlı kullanıcı): `k6 run -e BASE_URL=http://localhost:5180 tests/load/k6-yuk-testi.js`
 
 Üretim ortamında `Jwt:Secret` değeri **asla** dosyaya yazılmamalı; ortam değişkeni
 (`Jwt__Secret`) veya `dotnet user-secrets` ile verilmelidir.
@@ -50,20 +73,34 @@ sahte (mock) sorular üretilir; geliştirmede anahtar `dotnet user-secrets set "
   `GET /api/v1/notifications` ile alınır.
 - **Paylaşılan içerik:** Arkadaşlara, gruba veya herkese açık paylaşılan deste, test ve özetler, erişim izni olan
   kullanıcılar tarafından aynı uç noktalarla (`/flashcard-decks/{id}`, `/quizzes/{id}`, `/summaries/{id}`) açılabilir.
+- **Telefon bildirimleri:** Uygulama bildirim izni aldıktan sonra Expo anahtarını `POST /api/v1/devices`
+  (`{ token, platform: "android" | "ios" }`) ile kaydeder. Çıkışta `POST /api/v1/auth/logout` gövdesine
+  `deviceToken` eklenirse sunucu o cihazın kaydını kendisi siler (ayrıca `DELETE /api/v1/devices/{id}` de kullanılabilir).
+  Kullanıcı SignalR'a bağlıyken telefon bildirimi gönderilmez. Bildirimin `data` alanında `type`, `targetId` ve
+  `notificationId` bulunur (ör. `QuizReady` + test kimliği → test ekranı açılır). Türler
+  `GET/PUT /api/v1/users/me/notification-settings` ile ayrı ayrı kapatılabilir.
+- **Parçalı ses:** Uzun bölümlerde `GET .../sections/{sid}/audio/parts` ilk parçayı hemen hazırlar; `isComplete`
+  true olana kadar tekrar sorgulanarak hazır olan parçalar sıraya eklenir.
+- **Düşük güvenli kartlar:** Tanımı kalıpla bulunamayan kartlarda `needsReview: true` gelir ("Düzenlemeniz önerilir");
+  kart düzenlenince false olur. Değişen kartların eski ve yeni hâli `flashcard_corrections` tablosunda saklanır.
+- **Akıştaki öğe sayısı:** `GET /api/v1/feed` öğelerindeki `itemCount`, destede kart, testte soru sayısıdır (özetlerde 0).
+- **İstek sınırı:** Giriş yapmış kullanıcı başına dakikada 300, giriş yapmamış istemcide IP başına 120 istek;
+  giriş/kayıt uçlarında IP başına dakikada 10. Aşıldığında `429` döner.
 - **Moderasyon kararı:** `PUT /api/v1/admin/reports/{id}` gövdesindeki `decision` değeri `1` (incelemeye al),
   `3` (içeriği kaldır) veya `4` (şikâyeti reddet) olabilir.
 
-## Hazır Uç Noktalar (v1 - 56 Endpoint)
+## Hazır Uç Noktalar (v1 - 61 Endpoint)
 
 ### 1. Kimlik Doğrulama ve Profil (FG-1)
 - `POST /api/v1/auth/register` — Yeni kullanıcı kaydı
 - `POST /api/v1/auth/login` — Giriş (JWT + refresh token rotasyonu)
 - `POST /api/v1/auth/refresh` — Token yenileme
-- `POST /api/v1/auth/logout` — Çıkış (token iptali)
+- `POST /api/v1/auth/logout` — Çıkış (token iptali; `deviceToken` gönderilirse o telefonun bildirim kaydı da silinir)
 - `POST /api/v1/auth/forgot-password` — Şifre sıfırlama kodu gönderme
 - `POST /api/v1/auth/reset-password` — Kod ile şifre sıfırlama
 - `GET/PUT/DELETE /api/v1/users/me` — Profil görüntüle / güncelle / hesabı sil (KVKK)
 - `PUT /api/v1/users/me/password` — Şifre değiştir (oturumları kapat)
+- `GET/PUT /api/v1/users/me/notification-settings` — Telefon bildirimi tercihleri (tür bazında)
 
 ### 2. Belge Yükleme ve Konu Ağacı (FG-2, FG-5)
 - `POST /api/v1/documents` — PDF/.docx yükleme (≤ 20 MB, 202 Accepted)
@@ -75,6 +112,7 @@ sahte (mock) sorular üretilir; geliştirmede anahtar `dotnet user-secrets set "
 
 ### 3. Seslendirme (TTS) ve Dinleme Konumu (FG-3)
 - `GET /api/v1/documents/{id}/sections/{sid}/audio` — Bölüm seslendirmesi (önbellek destekli)
+- `GET /api/v1/documents/{id}/sections/{sid}/audio/parts` — Parçalı ses: ilk parça hemen, kalanlar arka planda
 - `GET /api/v1/audio/{audioId}?expires=&sig=` — Ses dosyasını imzalı bağlantıyla akış (stream) olarak çalma (Range header)
 - `GET /api/v1/tts/voices` — Kullanılabilir Türkçe sesler
 - `PUT /api/v1/documents/{id}/progress` — Dinleme konumunu kaydetme
@@ -118,6 +156,8 @@ sahte (mock) sorular üretilir; geliştirmede anahtar `dotnet user-secrets set "
 - `GET /api/v1/notifications` — Bildirimleri listeleme
 - `PUT /api/v1/notifications/read` — Bildirimleri okundu işaretleme
 - `WS /hubs/notifications` — SignalR anlık bildirim iletimi
+- `POST /api/v1/devices` — Telefon bildirimi için cihaz kaydı (Expo push anahtarı)
+- `DELETE /api/v1/devices/{id}` — Cihaz kaydını silme (çıkışta)
 
 ### 8. Yönetim Paneli ve Moderasyon (FG-8)
 - `POST /api/v1/reports` — İçerik şikâyet etme (günlük 5 sınır; 3 şikâyette otomatik UnderReview)

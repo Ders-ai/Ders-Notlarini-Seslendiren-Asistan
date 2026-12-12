@@ -29,6 +29,8 @@ public class AuthService : IAuthService
     private readonly JwtOptions _jwt;
     private readonly ILogger<AuthService> _logger;
 
+    private readonly IDeviceTokenRepository? _devices;
+
     public AuthService(
         IUserRepository users,
         IRefreshTokenRepository refreshTokens,
@@ -42,8 +44,10 @@ public class AuthService : IAuthService
         IValidator<ForgotPasswordRequest> forgotPasswordValidator,
         IValidator<ResetPasswordRequest> resetPasswordValidator,
         IOptions<JwtOptions> jwt,
-        ILogger<AuthService> logger)
+        ILogger<AuthService> logger,
+        IDeviceTokenRepository? devices = null)
     {
+        _devices = devices;
         _users = users;
         _refreshTokens = refreshTokens;
         _resetCodes = resetCodes;
@@ -148,13 +152,30 @@ public class AuthService : IAuthService
             ? $"Hesabınız {until:dd.MM.yyyy HH:mm} (UTC) tarihine kadar askıya alınmıştır. Lütfen yönetici ile iletişime geçin."
             : "Hesabınız askıya alınmıştır. Lütfen yönetici ile iletişime geçin.";
 
-    public async Task LogoutAsync(string refreshToken, CancellationToken ct = default)
+    public async Task LogoutAsync(string refreshToken, string? deviceToken = null, CancellationToken ct = default)
     {
         var existing = await _refreshTokens.GetByHashAsync(_tokens.HashToken(refreshToken), ct);
-        if (existing is null || existing.RevokedAt is not null) return;
+        if (existing is null) return;
 
-        existing.RevokedAt = DateTime.UtcNow;
-        await _uow.SaveChangesAsync(ct);
+        var changed = false;
+        if (existing.RevokedAt is null)
+        {
+            existing.RevokedAt = DateTime.UtcNow;
+            changed = true;
+        }
+
+        // Çıkış yapılan telefona bildirim gitmemesi için cihaz kaydı silinir (yalnızca oturumun sahibine aitse)
+        if (_devices is not null && !string.IsNullOrWhiteSpace(deviceToken))
+        {
+            var device = await _devices.GetByTokenAsync(deviceToken.Trim(), ct);
+            if (device is not null && device.UserId == existing.UserId)
+            {
+                _devices.Remove(device);
+                changed = true;
+            }
+        }
+
+        if (changed) await _uow.SaveChangesAsync(ct);
     }
 
     public async Task ForgotPasswordAsync(ForgotPasswordRequest request, CancellationToken ct = default)
