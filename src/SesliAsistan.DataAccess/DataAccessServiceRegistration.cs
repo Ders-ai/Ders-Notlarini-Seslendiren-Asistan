@@ -32,6 +32,7 @@ public static class DataAccessServiceRegistration
         services.AddScoped<INotificationRepository, NotificationRepository>();
         services.AddScoped<IAdminActionRepository, AdminActionRepository>();
         services.AddScoped<IDeviceTokenRepository, DeviceTokenRepository>();
+        services.AddScoped<IFlashcardReviewRepository, FlashcardReviewRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         return services;
     }

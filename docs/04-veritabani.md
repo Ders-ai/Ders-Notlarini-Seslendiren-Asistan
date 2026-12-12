@@ -3,7 +3,7 @@
 Gereksinim Analizi Dokümanındaki modüller esas alınarak ilişkisel bir model hazırlanmıştır. Model EF Core
 "Code-First" yaklaşımıyla kodlanmış; tablo adları, alan uzunlukları, indeksler ve ilişkiler
 `SesliAsistan.DataAccess/Configurations` altındaki Fluent API sınıflarında tanımlanmıştır.
-Veritabanı PostgreSQL 16'dır. Şu anki modelde **21 tablo** vardır.
+Veritabanı PostgreSQL 16'dır. Şu anki modelde **22 tablo** vardır.
 
 ## Modül Grupları
 
@@ -11,7 +11,7 @@ Veritabanı PostgreSQL 16'dır. Şu anki modelde **21 tablo** vardır.
 |---|---|---|
 | Hesap | `users`, `refresh_tokens`, `password_reset_codes` | FG-1 |
 | Belge ve ses | `documents`, `document_sections` (konu ağacı), `audio_assets`, `listening_progress` | FG-2, FG-3, FG-5 |
-| Öğrenme içeriği | `summaries`, `flashcard_decks`, `flashcards`, `flashcard_corrections`, `quizzes`, `quiz_questions`, `quiz_attempts` | FG-4, FG-6 |
+| Öğrenme içeriği | `summaries`, `flashcard_decks`, `flashcards`, `flashcard_corrections`, `flashcard_review_states`, `quizzes`, `quiz_questions`, `quiz_attempts` | FG-4, FG-6 |
 | İşbirlikçi ağ | `friendships`, `study_groups`, `group_members`, `shared_contents`, `notifications`, `device_tokens` | FG-7 |
 | Yönetim | `content_reports`, `admin_actions` | FG-8 |
 
@@ -35,6 +35,8 @@ erDiagram
     users ||--o{ flashcard_decks : "sahip"
     flashcard_decks ||--o{ flashcards : "kart"
     flashcards ||--o{ flashcard_corrections : "düzeltme"
+    flashcards ||--o{ flashcard_review_states : "tekrar ilerlemesi"
+    users ||--o{ flashcard_review_states : "kendi ilerlemesi"
     documents ||--o{ quizzes : "test"
     users ||--o{ quizzes : "sahip"
     quizzes ||--o{ quiz_questions : "soru"
@@ -153,6 +155,17 @@ erDiagram
         string NewFront
         string NewBack
         bool WasFlagged "düzeltme öncesi etiketli miydi"
+    }
+    flashcard_review_states {
+        uuid Id PK
+        uuid UserId FK
+        uuid FlashcardId FK
+        int Box "1-5 (CHECK)"
+        datetime DueAt "sonraki tekrar"
+        datetime LastReviewedAt
+        int ReviewCount
+        int CorrectCount
+        int LapseCount "unutma sayısı"
     }
     quizzes {
         uuid Id PK
@@ -282,6 +295,7 @@ erDiagram
 | `notifications` | (`UserId`, `IsRead`) | Okunmamış bildirimler |
 | `device_tokens` | `Token` (benzersiz), `UserId` | Cihaz kaydı ve kullanıcının cihazlarına gönderim |
 | `flashcard_corrections` | `CreatedAt`, `FlashcardId`, `UserId` | Düzeltmeleri tarih aralığıyla toplu inceleme |
+| `flashcard_review_states` | (`UserId`, `FlashcardId`) benzersiz, (`UserId`, `DueAt`) | Kart başına tek ilerleme kaydı; "bugün tekrar et" listesi ve günlük hatırlatma sorgusu |
 
 ## Migration Geçmişi
 
@@ -293,6 +307,7 @@ erDiagram
 | `Hafta6_FriendshipPairUniqueIndex` | 6 | Kullanıcı çifti başına tek arkadaşlık kaydı |
 | `Hafta7_PushNotificationsAndCardReview` | 7 | `device_tokens` tablosu; bildirim türü ve hedefi; kullanıcı bildirim tercihleri; `flashcards.NeedsReview` |
 | `Hafta7_FlashcardCorrections` | 7 | `flashcard_corrections` tablosu: düzeltilen kartların eski ve yeni hâli (tanım kalıplarını geliştirmek için) |
+| `Hafta8_FlashcardReviewStates` | 8 | `flashcard_review_states` tablosu (Leitner aralıklı tekrar); kutu için 1–5 `CHECK` kısıtı |
 
 Veritabanını oluşturmak için:
 

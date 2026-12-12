@@ -424,6 +424,57 @@ namespace SesliAsistan.DataAccess.Migrations
                     b.ToTable("flashcard_decks", (string)null);
                 });
 
+            modelBuilder.Entity("SesliAsistan.Entities.Entities.FlashcardReviewState", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Box")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("CorrectCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("DueAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("FlashcardId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("LapseCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("LastReviewedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("ReviewCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FlashcardId");
+
+                    b.HasIndex("UserId", "DueAt");
+
+                    b.HasIndex("UserId", "FlashcardId")
+                        .IsUnique();
+
+                    b.ToTable("flashcard_review_states", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_flashcard_review_states_box", "\"Box\" BETWEEN 1 AND 5");
+                        });
+                });
+
             modelBuilder.Entity("SesliAsistan.Entities.Entities.Friendship", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1107,6 +1158,25 @@ namespace SesliAsistan.DataAccess.Migrations
                     b.Navigation("Document");
 
                     b.Navigation("Owner");
+                });
+
+            modelBuilder.Entity("SesliAsistan.Entities.Entities.FlashcardReviewState", b =>
+                {
+                    b.HasOne("SesliAsistan.Entities.Entities.Flashcard", "Flashcard")
+                        .WithMany()
+                        .HasForeignKey("FlashcardId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SesliAsistan.Entities.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Flashcard");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("SesliAsistan.Entities.Entities.Friendship", b =>

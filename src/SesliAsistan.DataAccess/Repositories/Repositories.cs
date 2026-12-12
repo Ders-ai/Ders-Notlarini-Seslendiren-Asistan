@@ -408,6 +408,83 @@ public class SharedContentRepository : GenericRepository<SharedContent>, IShared
     }
 }
 
+// ---- Hafta 8: Aralıklı tekrar (Leitner) ----
+
+/// <summary>Tekrar listesindeki kart. Box ve DueAt yeni kartlarda 1 ve null'dır.</summary>
+public record DueCardRow(Guid CardId, Guid DeckId, string DeckTitle, string Front, string Back, int Box, DateTime? DueAt, bool IsNew);
+
+/// <summary>Deste tekrar özeti. BoxCounts[0] = 1. kutu ... BoxCounts[4] = 5. kutu (yeni kartlar dahil değil).</summary>
+public record DeckReviewStatsRow(int TotalCards, int NewCards, int DueNow, IReadOnlyList<int> BoxCounts, DateTime? NextDueAt);
+
+/// <summary>Günlük hatırlatma için: tekrar zamanı gelmiş kartı olan kullanıcı ve kart sayısı.</summary>
+public record DueReminderRow(Guid UserId, int DueCount);
+
+public interface IFlashcardReviewRepository : IGenericRepository<FlashcardReviewState>
+{
+    Task<FlashcardReviewState?> GetStateAsync(Guid userId, Guid cardId, CancellationToken ct = default);
+    Task<IReadOnlyList<DueCardRow>> GetDueCardsAsync(Guid userId, Guid? deckId, DateTime nowUtc, int limit, CancellationToken ct = default);
+    Task<DeckReviewStatsRow> GetDeckStatsAsync(Guid userId, Guid deckId, DateTime nowUtc, CancellationToken ct = default);
+    Task<IReadOnlyList<DueReminderRow>> GetDueRemindersAsync(DateTime nowUtc, CancellationToken ct = default);
+}
+
+public class FlashcardReviewRepository : GenericRepository<FlashcardReviewState>, IFlashcardReviewRepository
+{
+    public FlashcardReviewRepository(AppDbContext context) : base(context) { }
+
+    public Task<FlashcardReviewState?> GetStateAsync(Guid userId, Guid cardId, CancellationToken ct = default) =>
+        Set.FirstOrDefaultAsync(s => s.UserId == userId && s.FlashcardId == cardId, ct);
+
+    public async Task<IReadOnlyList<DueCardRow>> GetDueCardsAsync(
+        Guid userId, Guid? deckId, DateTime nowUtc, int limit, CancellationToken ct = default)
+    {
+        var cards = Context.Flashcards.AsNoTracking().Where(c => c.Deck.OwnerId == userId);
+        if (deckId is not null)
+            cards = cards.Where(c => c.DeckId == deckId);
+
+        // Kartlar kullanıcının ilerleme kayıtlarıyla LEFT JOIN edilir; kaydı olmayan kart "yeni"dir.
+        // Önce tekrar zamanı en çok geçmiş kartlar, ardından yeni kartlar deste ve deste içi sırasıyla gelir.
+        var query =
+            from c in cards
+            join s in Set.AsNoTracking().Where(s => s.UserId == userId) on c.Id equals s.FlashcardId into states
+            from s in states.DefaultIfEmpty()
+            where s == null || s.DueAt <= nowUtc
+            orderby s == null ? 1 : 0, s == null ? (DateTime?)null : s.DueAt, c.Deck.CreatedAt, c.OrderIndex
+            select new DueCardRow(
+                c.Id, c.DeckId, c.Deck.Title, c.Front, c.Back,
+                s == null ? 1 : s.Box,
+                s == null ? (DateTime?)null : s.DueAt,
+                s == null);
+
+        return await query.Take(limit).ToListAsync(ct);
+    }
+
+    public async Task<DeckReviewStatsRow> GetDeckStatsAsync(Guid userId, Guid deckId, DateTime nowUtc, CancellationToken ct = default)
+    {
+        var totalCards = await Context.Flashcards.CountAsync(c => c.DeckId == deckId, ct);
+
+        var states = Set.AsNoTracking().Where(s => s.UserId == userId && s.Flashcard.DeckId == deckId);
+        var perBox = await states.GroupBy(s => s.Box)
+            .Select(g => new { Box = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+        var dueReviewed = await states.CountAsync(s => s.DueAt <= nowUtc, ct);
+        var nextDue = await states.Where(s => s.DueAt > nowUtc).MinAsync(s => (DateTime?)s.DueAt, ct);
+
+        var boxCounts = new int[5];
+        foreach (var row in perBox)
+            boxCounts[Math.Clamp(row.Box, 1, 5) - 1] += row.Count;
+
+        var newCards = Math.Max(0, totalCards - boxCounts.Sum());
+        return new DeckReviewStatsRow(totalCards, newCards, dueReviewed + newCards, boxCounts, nextDue);
+    }
+
+    public async Task<IReadOnlyList<DueReminderRow>> GetDueRemindersAsync(DateTime nowUtc, CancellationToken ct = default) =>
+        await Set.AsNoTracking()
+            .Where(s => s.DueAt <= nowUtc)
+            .GroupBy(s => s.UserId)
+            .Select(g => new DueReminderRow(g.Key, g.Count()))
+            .ToListAsync(ct);
+}
+
 // ---- FG-8: Şikâyet ve Moderasyon Repositories ----
 
 public interface IContentReportRepository : IGenericRepository<ContentReport>

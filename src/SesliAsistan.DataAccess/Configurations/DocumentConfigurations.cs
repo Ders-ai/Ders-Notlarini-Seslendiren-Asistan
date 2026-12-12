@@ -110,6 +110,21 @@ public class FlashcardCorrectionConfiguration : IEntityTypeConfiguration<Flashca
     }
 }
 
+public class FlashcardReviewStateConfiguration : IEntityTypeConfiguration<FlashcardReviewState>
+{
+    public void Configure(EntityTypeBuilder<FlashcardReviewState> b)
+    {
+        b.ToTable("flashcard_review_states", t =>
+            t.HasCheckConstraint("ck_flashcard_review_states_box", "\"Box\" BETWEEN 1 AND 5"));
+        // Bir kullanıcının bir kart için tek ilerleme kaydı olur.
+        b.HasIndex(x => new { x.UserId, x.FlashcardId }).IsUnique();
+        // "Bugün tekrar edilecek kartlar" sorgusu ve günlük hatırlatma bu indeksi kullanır.
+        b.HasIndex(x => new { x.UserId, x.DueAt });
+        b.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(x => x.Flashcard).WithMany().HasForeignKey(x => x.FlashcardId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
 public class QuizConfiguration : IEntityTypeConfiguration<Quiz>
 {
     public void Configure(EntityTypeBuilder<Quiz> b)
