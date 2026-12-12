@@ -75,9 +75,15 @@ Kısa, orta ve detaylı özet her belgede sırasıyla 2, 3 ve 6–7 cümle oldu.
 
 > **Dikkat:** Beş belge ders notu biçiminde benim yazdığım örnek metinlerdir. Sonuç yönü gösterir; ekibin kendi notlarıyla aynı komut çalıştırılarak doğrulanmalıdır.
 
-## 3. 30 kartlık manuel inceleme (ekibin yapacağı)
+## 3. 30 kartlık manuel inceleme
 
-Rapordaki "revize istemle üretilen 30 kartın manuel incelemesi" için gerçek Groq çağrısı gerekir:
+**Sonuç ([`kart_inceleme.md`](kart_inceleme.md)):** `openai/gpt-oss-120b` modeliyle 5 belgeden 30 kart üretildi. 30 kartın hepsi GenAI'den geldi ve doğrulamada hiçbir kart elenmedi. Kartların 28'i doğru bulundu (%93). Metinde olmayan bilgi (halüsinasyon) içeren kart çıkmadı. Hatalı bulunan 2 kartın sorunu şu:
+- **12. kart:** Soru "nasıl çalışır" diye soruyor ama cevap çalışma biçimini anlatmıyor. Soru ile cevap uyuşmuyor.
+- **24. kart:** Alıntı "Bu işleme…" diye başlıyor. Bağlam olmadan neyin kastedildiği anlaşılmıyor.
+
+İkisi de dış bilgi hatası değil, soru kalitesi sorunu. Gelecek çalışma olarak alıntının "Bu/Şu …" ile başlamaması istemde kural yapılabilir.
+
+Komut:
 
 ```bash
 GROQ_API_KEY=gsk_... dotnet run --project src/SesliAsistan.YapayZeka.Hafta9.Inceleme -- kart ornek-metinler --adet 6 --cikti kart_inceleme.md
@@ -120,6 +126,7 @@ GenAI testlerde sahte bir modelle (`IKartModeli`) çalışır, gerçek API çağ
    ```
    Hafta 7'de önerilen `Flashcard.NeedsReview` alanı eklendiyse `NeedsReview = k.NeedsReview` de atanabilir. GenAI kartlarında bu değer `false`, kural tabanlı kartlarda Hafta 7'nin kararıdır.
    `IKaynakliKartUretimServisi` scoped kayıtlıdır, bölümü `IGenericRepository<DocumentSection>` ile okur. Groq anahtarı mevcut `Groq:ApiKey` ayarından alınır. Yeni uç nokta, tablo ya da migration gerekmez.
+4. **Groq modeli:** Groq, `llama-3.3-70b-versatile` modelini 16 Ağustos 2026'da kapattı. `appsettings.json` dosyasındaki `Groq:Model` ve `GroqOptions.Model` varsayılanı hâlâ bu modeli gösteriyor. Bu değer `openai/gpt-oss-120b` yapılmazsa bilgi kartları her seferinde kural tabanlı yedeğe düşer. Uygulamanın test sorusu üreticisi (`GroqQuizGenerator`) de aynı nedenle çalışmaz.
 
 ## Rapor için önerilen metin (İP3 ve İP5 satırları)
 
@@ -130,5 +137,7 @@ GenAI testlerde sahte bir modelle (`IKartModeli`) çalışır, gerçek API çağ
 - **İP5 (TTS ve GenAI Entegrasyonları):**
   - Bilgi kartı istemine üç kural eklendi: kaynak kısıtlama ("Yalnızca verilen bölüm metninden üret, dış bilgi ekleme"), en fazla 12 kelimelik ön yüz ve zorunlu kaynak alıntısı.
   - Model cevabı kodda da doğrulanıyor; kurala uymayan kart reddediliyor.
+  - Revize istemle üretilen 30 kartın manuel incelemesinde 28'i doğru bulundu (%93).
+  - Metin dışı bilgi içeren kart gözlenmedi. Hatalı 2 kartta soru ile cevap tam örtüşmüyordu.
   - 8 yeni birim testi yazıldı.
   - Demo videosu seslendirildi.
