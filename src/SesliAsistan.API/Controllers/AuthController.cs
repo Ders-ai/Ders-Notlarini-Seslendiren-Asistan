@@ -46,13 +46,15 @@ public class AuthController : ControllerBase
     public async Task<ActionResult<AuthResponse>> Refresh(RefreshTokenRequest request, CancellationToken ct) =>
         Ok(await _auth.RefreshAsync(request.RefreshToken, ClientIp, ct));
 
-    /// <summary>Yenileme anahtarını iptal ederek oturumu kapatır.</summary>
+    /// <summary>
+    /// Yenileme anahtarını iptal ederek oturumu kapatır. deviceToken gönderilirse o telefonun bildirim kaydı da silinir.
+    /// </summary>
     [HttpPost("logout")]
     [Authorize]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<IActionResult> Logout(RefreshTokenRequest request, CancellationToken ct)
+    public async Task<IActionResult> Logout(LogoutRequest request, CancellationToken ct)
     {
-        await _auth.LogoutAsync(request.RefreshToken, ct);
+        await _auth.LogoutAsync(request.RefreshToken, request.DeviceToken, ct);
         return NoContent();
     }
 

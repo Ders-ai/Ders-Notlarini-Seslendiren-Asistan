@@ -17,6 +17,7 @@ public static class BusinessServiceRegistration
         services.Configure<FileStorageOptions>(configuration.GetSection(FileStorageOptions.SectionName));
         services.Configure<TtsOptions>(configuration.GetSection(TtsOptions.SectionName));
         services.Configure<GroqOptions>(configuration.GetSection(GroqOptions.SectionName));
+        services.Configure<ExpoPushOptions>(configuration.GetSection(ExpoPushOptions.SectionName));
 
         services.AddValidatorsFromAssembly(typeof(BusinessServiceRegistration).Assembly);
 
@@ -27,6 +28,10 @@ public static class BusinessServiceRegistration
         services.AddSingleton<IDocumentProcessingQueue, DocumentProcessingQueue>();
         services.AddSingleton<IQuizGenerationQueue, QuizGenerationQueue>();
         services.AddSingleton<IAudioUrlSigner, AudioUrlSigner>();
+        services.AddSingleton<IAudioPartQueue, AudioPartQueue>();
+        services.AddSingleton<IUserPresence, UserPresenceTracker>();
+        services.AddSingleton<IPushNotificationQueue, PushNotificationQueue>();
+        services.AddHttpClient<IPushSender, ExpoPushSender>(client => client.Timeout = TimeSpan.FromSeconds(15));
         // API katmanı SignalR uygulamasını kaydeder; kaydedilmezse bildirimler yalnızca veritabanına yazılır
         services.TryAddSingleton<INotificationPublisher>(NullNotificationPublisher.Instance);
         services.AddSingleton<IEmailSender, LoggerEmailSender>();
@@ -65,6 +70,9 @@ public static class BusinessServiceRegistration
         services.AddScoped<IFeedService, FeedService>();
         services.AddScoped<IStudyGroupService, StudyGroupService>();
         services.AddScoped<INotificationService, NotificationService>();
+        services.AddScoped<IPushNotificationDispatcher, PushNotificationDispatcher>();
+        services.AddScoped<IDeviceService, DeviceService>();
+        services.AddScoped<INotificationSettingsService, NotificationSettingsService>();
         services.AddScoped<IModerationService, ModerationService>();
         return services;
     }

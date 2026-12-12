@@ -202,11 +202,13 @@ public class ModerationService : IModerationService
         var removed = request.Decision == ReportStatus.ContentRemoved;
         await _notifications.SendNotificationAsync(
             report.ReporterId,
+            NotificationType.ReportResult,
             "Şikâyetiniz Sonuçlandı",
             removed
                 ? $"\"{share.Title}\" hakkındaki şikâyetiniz incelendi ve içerik kaldırıldı."
                 : $"\"{share.Title}\" hakkındaki şikâyetiniz incelendi; kural ihlali bulunmadı.",
-            ct);
+            targetId: share.Id,
+            ct: ct);
 
         // Aynı içerik için birden fazla şikâyet aynı anda sonuçlandırılabilir; sahibine yalnızca ilk kaldırmada bildirilir
         if (removed && !wasRemoved && share.OwnerId != report.ReporterId)
@@ -214,9 +216,11 @@ public class ModerationService : IModerationService
             var note = string.IsNullOrWhiteSpace(request.Note) ? string.Empty : $" Gerekçe: {request.Note.Trim()}";
             await _notifications.SendNotificationAsync(
                 share.OwnerId,
+                NotificationType.ReportResult,
                 "Paylaşımınız Kaldırıldı",
                 $"\"{share.Title}\" içeriğiniz topluluk kurallarına aykırı bulunduğu için kaldırıldı.{note}",
-                ct);
+                targetId: share.Id,
+                ct: ct);
         }
     }
 

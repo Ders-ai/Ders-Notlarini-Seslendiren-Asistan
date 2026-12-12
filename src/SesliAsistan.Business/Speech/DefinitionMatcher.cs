@@ -6,7 +6,14 @@ namespace SesliAsistan.Business.Speech;
 public interface IDefinitionMatcher
 {
     string? FindDefinition(string term, string text);
+
+    /// <summary>Tanımı ve tanımın bir kalıpla mı (yüksek güven) yoksa kavramın geçtiği cümleden mi bulunduğunu döner.</summary>
+    DefinitionMatch? Match(string term, string text);
 }
+
+/// <param name="Definition">Kartın arka yüzü.</param>
+/// <param name="FromPattern">"X: …", "… denir", "… adlandırılır" veya "-dır/-dir" kalıbıyla bulunduysa true.</param>
+public record DefinitionMatch(string Definition, bool FromPattern);
 
 public class DefinitionMatcher : IDefinitionMatcher
 {
@@ -15,7 +22,9 @@ public class DefinitionMatcher : IDefinitionMatcher
         @"(?:dır|dir|dur|dür|tır|tir|tur|tür)\b",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-    public string? FindDefinition(string term, string text)
+    public string? FindDefinition(string term, string text) => Match(term, text)?.Definition;
+
+    public DefinitionMatch? Match(string term, string text)
     {
         if (string.IsNullOrWhiteSpace(term) || string.IsNullOrWhiteSpace(text))
             return null;
@@ -32,7 +41,7 @@ public class DefinitionMatcher : IDefinitionMatcher
         if (colonMatch.Success)
         {
             var def = colonMatch.Groups[1].Value.Trim();
-            if (!string.IsNullOrEmpty(def)) return def;
+            if (!string.IsNullOrEmpty(def)) return new DefinitionMatch(def, true);
         }
 
         // 2. "... denir" kalıbı
@@ -41,7 +50,7 @@ public class DefinitionMatcher : IDefinitionMatcher
             if (ContainsTerm(sentence, term, termStem) &&
                 Regex.IsMatch(sentence, @"\bdenir\b", RegexOptions.IgnoreCase))
             {
-                return CleanSentence(sentence);
+                return new DefinitionMatch(CleanSentence(sentence), true);
             }
         }
 
@@ -51,7 +60,7 @@ public class DefinitionMatcher : IDefinitionMatcher
             if (ContainsTerm(sentence, term, termStem) &&
                 Regex.IsMatch(sentence, @"\b(?:olarak\s+)?adlandırılır\b", RegexOptions.IgnoreCase))
             {
-                return CleanSentence(sentence);
+                return new DefinitionMatch(CleanSentence(sentence), true);
             }
         }
 
@@ -60,7 +69,7 @@ public class DefinitionMatcher : IDefinitionMatcher
         {
             if (ContainsTerm(sentence, term, termStem) && CopulaRegex.IsMatch(sentence))
             {
-                return CleanSentence(sentence);
+                return new DefinitionMatch(CleanSentence(sentence), true);
             }
         }
 
@@ -73,7 +82,7 @@ public class DefinitionMatcher : IDefinitionMatcher
         {
             // En uzun ve bilgilendirici cümleyi seç (veya ilk geçen açıklayıcı cümle)
             var best = candidateSentences.OrderByDescending(s => s.Length).First();
-            return CleanSentence(best);
+            return new DefinitionMatch(CleanSentence(best), false);
         }
 
         return null;

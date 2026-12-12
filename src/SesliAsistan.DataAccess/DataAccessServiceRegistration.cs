@@ -10,7 +10,8 @@ public static class DataAccessServiceRegistration
 {
     public static IServiceCollection AddDataAccess(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddDbContext<AppDbContext>(opt =>
+        // Hafta 7 yük testi: yoğun anda her istek için yeni DbContext oluşturmak yerine havuzdan kullanılır
+        services.AddDbContextPool<AppDbContext>(opt =>
             opt.UseNpgsql(configuration.GetConnectionString("Postgres")));
 
         services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
@@ -30,6 +31,7 @@ public static class DataAccessServiceRegistration
         services.AddScoped<IContentReportRepository, ContentReportRepository>();
         services.AddScoped<INotificationRepository, NotificationRepository>();
         services.AddScoped<IAdminActionRepository, AdminActionRepository>();
+        services.AddScoped<IDeviceTokenRepository, DeviceTokenRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         return services;
     }
