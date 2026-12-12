@@ -59,15 +59,18 @@ if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI(o => o.DocumentTitle = "Sesli Öğrenme Asistanı API");
-
-    // Geliştirme ortamında bekleyen migration'ları otomatik uygula
-    using var scope = app.Services.CreateScope();
-    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    if (db.Database.IsRelational()) await db.Database.MigrateAsync();
 }
 else
 {
     app.UseHsts();
+}
+
+// Bekleyen migration'lar geliştirme ortamında ve Database:MigrateOnStartup = true ise (ör. Docker) açılışta uygulanır
+if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+{
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    if (db.Database.IsRelational()) await db.Database.MigrateAsync();
 }
 
 app.UseHttpsRedirection();

@@ -36,15 +36,33 @@ kural tabanlı üretilir. Piper ve Ollama yedekleri varsayılan olarak kapalıd�
 ## Çalıştırma
 
 ```bash
-docker compose up -d                       # PostgreSQL + Redis
+docker compose up -d postgres redis        # yalnızca PostgreSQL + Redis
 dotnet tool install --global dotnet-ef     # bir kez
 dotnet ef database update -p src/SesliAsistan.DataAccess -s src/SesliAsistan.API
 dotnet run --project src/SesliAsistan.API  # Swagger: https://localhost:7180/swagger
 dotnet test                                # 238 birim testi çalıştırır
 ```
 
+### Docker ile çalıştırma (API + PostgreSQL + Redis)
+
+```bash
+cp .env.example .env                       # JWT_SECRET'ı doldurun (en az 32 karakter)
+docker compose up --build                  # API: http://localhost:5180  ·  sağlık: /health
+```
+
+- İmaj `Dockerfile` ile iki aşamada derlenir (.NET 9 SDK → ASP.NET 9 çalışma imajı) ve kök olmayan kullanıcıyla çalışır.
+- Konteyner `Production` ortamında açılır; `Database__MigrateOnStartup=true` sayesinde boş veritabanında
+  tablolar açılışta oluşturulur. Swagger yalnızca `Development`'ta açıktır
+  (`ASPNETCORE_ENVIRONMENT=Development docker compose up` ile açılabilir).
+- Yüklenen belgeler, sesler, kota ve kart düzeltme kayıtları `storage` biriminde kalıcıdır.
+- API, PostgreSQL sağlık kontrolünü geçmeden başlatılmaz.
+- Azure / Groq / Expo anahtarları `.env` dosyasından okunur; boş bırakılırsa sahte ses ve kural tabanlı
+  kart/test üretimi kullanılır.
+- İmaja Speech SDK'nın istediği `libssl3` ve `libasound2` paketleri eklidir (okunan cümle zamanlaması).
+
 Migration'lar depoda hazırdır; yeni migration oluşturmaya gerek yoktur. Geliştirme ortamında (`Development`)
-API açılırken bekleyen migration'lar otomatik uygulanır, `dotnet ef database update` adımı isteğe bağlıdır.
+API açılırken bekleyen migration'lar otomatik uygulanır (diğer ortamlarda `Database:MigrateOnStartup=true` ile),
+`dotnet ef database update` adımı isteğe bağlıdır.
 
 Redis kullanmak için `appsettings.json` → `ConnectionStrings:Redis` alanına `localhost:6379` yazın;
 boş bırakılırsa bellek içi önbellek kullanılır.
