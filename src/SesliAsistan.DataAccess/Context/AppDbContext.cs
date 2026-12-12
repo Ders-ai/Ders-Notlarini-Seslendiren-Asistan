@@ -74,7 +74,21 @@ public class AppDbContext : DbContext
         }
     }
 
-    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    // Zaman damgaları ve yumuşak silme hem senkron hem asenkron kaydetmede uygulanır
+    // (SaveChangesAsync(ct) ve SaveChanges() bu iki aşırı yüklemeye yönlenir).
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        ApplyEntityRules();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        ApplyEntityRules();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void ApplyEntityRules()
     {
         var now = DateTime.UtcNow;
 
@@ -92,7 +106,5 @@ public class AppDbContext : DbContext
             entry.Entity.IsDeleted = true;
             entry.Entity.DeletedAt = now;
         }
-
-        return base.SaveChangesAsync(cancellationToken);
     }
 }

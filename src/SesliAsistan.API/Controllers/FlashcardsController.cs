@@ -71,4 +71,25 @@ public class FlashcardsController : ControllerBase
         [FromQuery] decimal? speed = null,
         CancellationToken ct = default) =>
         Ok(await _flashcards.SynthesizeCardAudioAsync(User.GetUserId(), cardId, side, voice, speed, ct));
+
+    /// <summary>Desteye elle kart ekleme (kart sonuna eklenir).</summary>
+    [HttpPost("api/v1/flashcard-decks/{deckId:guid}/cards")]
+    [ProducesResponseType<FlashcardDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<FlashcardDto>> AddCard(Guid deckId, [FromBody] CreateFlashcardRequest request, CancellationToken ct)
+    {
+        var card = await _flashcards.AddCardAsync(User.GetUserId(), deckId, request, ct);
+        return CreatedAtAction(nameof(GetDeck), new { deckId }, card);
+    }
+
+    /// <summary>Kartı silme (kartın tekrar ilerlemesi de silinir).</summary>
+    [HttpDelete("api/v1/flashcards/{cardId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeleteCard(Guid cardId, CancellationToken ct)
+    {
+        await _flashcards.DeleteCardAsync(User.GetUserId(), cardId, ct);
+        return NoContent();
+    }
 }

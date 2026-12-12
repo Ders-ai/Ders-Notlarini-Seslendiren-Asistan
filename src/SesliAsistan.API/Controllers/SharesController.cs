@@ -40,4 +40,14 @@ public class SharesController : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<CopyShareResultDto>> Copy(Guid id, CancellationToken ct) =>
         Ok(await _shares.CopyShareAsync(User.GetUserId(), id, ct));
+
+    /// <summary>Paylaşımı geri alma: paylaşım kaydı silinir, içeriğin kendisi (deste, test, özet) silinmez.</summary>
+    [HttpDelete("api/v1/shares/{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
+    {
+        await _shares.DeleteShareAsync(User.GetUserId(), id, ct);
+        return NoContent();
+    }
 }

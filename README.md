@@ -12,8 +12,8 @@ klasöründedir: [Final raporu](docs/05-final-raporu.md).
 | `SesliAsistan.Entities` | Varlık (entity) sınıfları ve enum'lar (23 tablo) — hiçbir katmana bağımlı değil |
 | `SesliAsistan.DataAccess` | EF Core `AppDbContext`, Fluent API konfigürasyonları, repository'ler, Unit of Work |
 | `SesliAsistan.Business` | İş kuralları, DTO'lar, doğrulama (FluentValidation), JWT/BCrypt, metin çıkarma (PdfPig, OpenXML), NLP (TextRank, KeyTermExtractor), TTS ve GenAI |
-| `SesliAsistan.API` | Controller'lar (67 uç nokta), SignalR hub (`/hubs/notifications`), arka plan işleyicileri (belge işleme, test üretimi, ses parçaları, telefon bildirimleri, günlük tekrar hatırlatması), kimlik doğrulama, RBAC, kullanıcı/IP bazlı istek sınırı, yanıt sıkıştırma, Swagger |
-| `SesliAsistan.Tests` | xUnit birim testleri (222 senaryo) |
+| `SesliAsistan.API` | Controller'lar (77 uç nokta), SignalR hub (`/hubs/notifications`), arka plan işleyicileri (belge işleme, test üretimi, ses parçaları, telefon bildirimleri, günlük tekrar hatırlatması), kimlik doğrulama, RBAC, kullanıcı/IP bazlı istek sınırı, yanıt sıkıştırma, Swagger |
+| `SesliAsistan.Tests` | xUnit birim testleri (238 senaryo) |
 
 Bağımlılık yönü: `API → Business → DataAccess → Entities`
 
@@ -40,7 +40,7 @@ docker compose up -d                       # PostgreSQL + Redis
 dotnet tool install --global dotnet-ef     # bir kez
 dotnet ef database update -p src/SesliAsistan.DataAccess -s src/SesliAsistan.API
 dotnet run --project src/SesliAsistan.API  # Swagger: https://localhost:7180/swagger
-dotnet test                                # 222 birim testi çalıştırır
+dotnet test                                # 238 birim testi çalıştırır
 ```
 
 Migration'lar depoda hazırdır; yeni migration oluşturmaya gerek yoktur. Geliştirme ortamında (`Development`)
@@ -122,7 +122,7 @@ süresinden tahmin edilir.
 - **Moderasyon kararı:** `PUT /api/v1/admin/reports/{id}` gövdesindeki `decision` değeri `1` (incelemeye al),
   `3` (içeriği kaldır) veya `4` (şikâyeti reddet) olabilir.
 
-## Hazır Uç Noktalar (v1 - 67 Endpoint)
+## Hazır Uç Noktalar (v1 - 77 Endpoint)
 
 ### 1. Kimlik Doğrulama ve Profil (FG-1)
 - `POST /api/v1/auth/register` — Yeni kullanıcı kaydı
@@ -134,6 +134,8 @@ süresinden tahmin edilir.
 - `GET/PUT/DELETE /api/v1/users/me` — Profil görüntüle / güncelle / hesabı sil (KVKK)
 - `PUT /api/v1/users/me/password` — Şifre değiştir (oturumları kapat)
 - `GET/PUT /api/v1/users/me/notification-settings` — Telefon bildirimi tercihleri (tür bazında)
+- `GET /api/v1/users/me/shares` — "Paylaşımlarım": kullanıcının kendi paylaşımları
+- `GET /api/v1/users/me/stats` — Profil sayaçları (paylaşım, arkadaş, grup)
 
 ### 2. Belge Yükleme ve Konu Ağacı (FG-2, FG-5)
 - `POST /api/v1/documents` — PDF/.docx yükleme (≤ 20 MB, 202 Accepted)
@@ -164,6 +166,8 @@ süresinden tahmin edilir.
 - `GET /api/v1/flashcard-decks` — Desteleri listeleme
 - `GET /api/v1/flashcard-decks/{deckId}` — Deste ve kartlarını görüntüleme
 - `PUT /api/v1/flashcards/{cardId}` — Kartı düzenleme
+- `POST /api/v1/flashcard-decks/{deckId}/cards` — Desteye elle kart ekleme (`{ front, back }`, 201)
+- `DELETE /api/v1/flashcards/{cardId}` — Kartı silme
 - `DELETE /api/v1/flashcard-decks/{deckId}` — Desteyi silme
 - `GET /api/v1/flashcards/{cardId}/audio` — Kartın sesli hâli (ön / arka)
 - `GET /api/v1/reviews/due?deckId=&limit=20` — Aralıklı tekrar: tekrar zamanı gelmiş kartlar (önce gecikmiş, sonra yeni)
@@ -175,6 +179,8 @@ süresinden tahmin edilir.
 - `GET /api/v1/quizzes/{quizId}` — Test durumu ve soruları (doğru cevap gizli)
 - `POST /api/v1/quizzes/{quizId}/attempts` — Cevapları gönderme ve sunucu puanlaması
 - `GET /api/v1/quizzes/{quizId}/attempts` — Başarı geçmişi
+- `GET /api/v1/quizzes` — "Testlerim": kullanıcının testleri, son puan ve deneme sayısıyla
+- `GET /api/v1/quizzes/quota` — Günlük test üretim kotası (`used`, `limit`, `remaining`; sınır `Groq:MaxDailyQuizzesPerUser`)
 
 ### 7. İşbirlikçi Ağ ve Sosyal Paylaşım (FG-7)
 - `GET /api/v1/users/search?q=` — Kullanıcı arama (e-posta gizli)
@@ -184,6 +190,7 @@ süresinden tahmin edilir.
 - `DELETE /api/v1/friends/{userId}` — Arkadaşlıktan çıkarma / engelleme
 - `POST /api/v1/shares` — İçeriği gizlilik düzeyiyle (Private/Friends/Group/Public) paylaşma
 - `PUT /api/v1/shares/{id}` — Gizlilik düzeyini güncelleme
+- `DELETE /api/v1/shares/{id}` — Paylaşımı geri alma (içeriğin kendisi silinmez)
 - `GET /api/v1/feed?cursor=` — İmleç tabanlı sosyal akış
 - `POST /api/v1/shares/{id}/copy` — "Kütüphaneme ekle" ile bağımsız kopyalama
 - `POST /api/v1/groups` — Çalışma grubu oluşturma (8 karakterlik davet kodu)
@@ -199,8 +206,11 @@ süresinden tahmin edilir.
 - `DELETE /api/v1/devices/{id}` — Cihaz kaydını silme (çıkışta)
 
 ### 8. Yönetim Paneli ve Moderasyon (FG-8)
-- `POST /api/v1/reports` — İçerik şikâyet etme (günlük 5 sınır; 3 şikâyette otomatik UnderReview)
+- `POST /api/v1/reports` — İçerik şikâyet etme (yalnızca görülebilen içerik; günlük 5 sınır; 3 şikâyette otomatik UnderReview)
 - `GET /api/v1/admin/reports` — Şikâyet kuyruğu (yalnızca Admin)
 - `PUT /api/v1/admin/reports/{id}` — Moderasyon kararı (İncelemeye al / Kaldır / Reddet; şikâyet edene ve içerik sahibine bildirim)
 - `PUT /api/v1/admin/users/{id}/status` — Kullanıcıyı askıya alma / açma (oturumlar iptal, askı süresince giriş yapılamaz)
 - `GET /api/v1/admin/stats` — Genel sistem ve yapay zeka kullanım istatistikleri
+- `GET /api/v1/admin/users?search=&page=&pageSize=` — Kullanıcı listesi (belge, paylaşım, kaldırılan içerik ve gelen şikâyet sayılarıyla)
+- `GET /api/v1/admin/users/{id}` — Kullanıcı ayrıntısı
+- `GET /api/v1/admin/audit?limit=50` — Denetim kaydı (yönetici işlemleri, en yeni önce)

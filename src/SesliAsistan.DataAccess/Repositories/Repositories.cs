@@ -179,7 +179,12 @@ public interface IFlashcardDeckRepository : IGenericRepository<FlashcardDeck>
 {
     Task<FlashcardDeck?> GetWithCardsAsync(Guid deckId, CancellationToken ct = default);
     Task<IReadOnlyList<FlashcardDeck>> GetByOwnerAsync(Guid ownerId, CancellationToken ct = default);
+
+    /// <summary>Deste listesi: kart sayısı veritabanında sayılır, kartlar yüklenmez (tek sorgu).</summary>
+    Task<IReadOnlyList<DeckSummaryRow>> GetSummariesByOwnerAsync(Guid ownerId, CancellationToken ct = default);
 }
+
+public record DeckSummaryRow(Guid Id, Guid DocumentId, string Title, int CardCount, PrivacyLevel Privacy, DateTime CreatedAt);
 
 public class FlashcardDeckRepository : GenericRepository<FlashcardDeck>, IFlashcardDeckRepository
 {
@@ -195,14 +200,27 @@ public class FlashcardDeckRepository : GenericRepository<FlashcardDeck>, IFlashc
                  .Include(d => d.Cards)
                  .OrderByDescending(d => d.CreatedAt)
                  .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<DeckSummaryRow>> GetSummariesByOwnerAsync(Guid ownerId, CancellationToken ct = default) =>
+        await Set.AsNoTracking()
+                 .Where(d => d.OwnerId == ownerId)
+                 .OrderByDescending(d => d.CreatedAt)
+                 .Select(d => new DeckSummaryRow(d.Id, d.DocumentId, d.Title, d.Cards.Count, d.Privacy, d.CreatedAt))
+                 .ToListAsync(ct);
 }
 
 public interface IQuizRepository : IGenericRepository<Quiz>
 {
     Task<Quiz?> GetWithQuestionsAsync(Guid quizId, CancellationToken ct = default);
+    /// <summary>Puanlama gibi salt okunur işlemler için: değişiklik izlenmez.</summary>
+    Task<Quiz?> GetWithQuestionsReadOnlyAsync(Guid quizId, CancellationToken ct = default);
+    Task<IReadOnlyList<QuizListRow>> GetListByOwnerAsync(Guid ownerId, CancellationToken ct = default);
     Task<IReadOnlyList<Quiz>> GetByOwnerAsync(Guid ownerId, CancellationToken ct = default);
     Task<int> GetDailyCountAsync(Guid userId, DateTime dateUtc, CancellationToken ct = default);
 }
+
+public record QuizListRow(Guid Id, Guid DocumentId, string Title, string DocumentTitle, int QuestionCount,
+    QuizStatus Status, int? LastScore, int Attempts, DateTime CreatedAt);
 
 public class QuizRepository : GenericRepository<Quiz>, IQuizRepository
 {
@@ -211,6 +229,34 @@ public class QuizRepository : GenericRepository<Quiz>, IQuizRepository
     public Task<Quiz?> GetWithQuestionsAsync(Guid quizId, CancellationToken ct = default) =>
         Set.Include(q => q.Questions.OrderBy(x => x.OrderIndex))
            .FirstOrDefaultAsync(q => q.Id == quizId, ct);
+
+    public Task<Quiz?> GetWithQuestionsReadOnlyAsync(Guid quizId, CancellationToken ct = default) =>
+        Set.AsNoTracking()
+           .Include(q => q.Questions.OrderBy(x => x.OrderIndex))
+           .FirstOrDefaultAsync(q => q.Id == quizId, ct);
+
+    public async Task<IReadOnlyList<QuizListRow>> GetListByOwnerAsync(Guid ownerId, CancellationToken ct = default)
+    {
+        // Testler, soru sayıları ve sahibinin son denemesi tek sorguda; puan yüzde olarak hesaplanır
+        var attempts = Context.QuizAttempts.AsNoTracking().Where(a => a.UserId == ownerId);
+        return await Set.AsNoTracking()
+            .Where(q => q.OwnerId == ownerId)
+            .OrderByDescending(q => q.CreatedAt)
+            .Select(q => new QuizListRow(
+                q.Id,
+                q.DocumentId,
+                q.Title,
+                q.Document.Title,
+                q.Questions.Count,
+                q.Status,
+                attempts.Where(a => a.QuizId == q.Id)
+                        .OrderByDescending(a => a.CompletedAt)
+                        .Select(a => a.TotalQuestions == 0 ? 0 : (int?)Math.Round((double)a.CorrectCount * 100 / a.TotalQuestions))
+                        .FirstOrDefault(),
+                attempts.Count(a => a.QuizId == q.Id),
+                q.CreatedAt))
+            .ToListAsync(ct);
+    }
 
     public async Task<IReadOnlyList<Quiz>> GetByOwnerAsync(Guid ownerId, CancellationToken ct = default) =>
         await Set.AsNoTracking()

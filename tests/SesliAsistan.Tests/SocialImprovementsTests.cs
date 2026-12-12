@@ -19,7 +19,7 @@ namespace SesliAsistan.Tests;
 /// </summary>
 public class SocialImprovementsTests
 {
-    private static ShareService CreateShareService(AppDbContext db) =>
+    internal static ShareService CreateShareService(AppDbContext db) =>
         new(
             new SharedContentRepository(db),
             new ShareAccessHandler(new UserRepository(db), new FriendshipRepository(db), new StudyGroupRepository(db)),

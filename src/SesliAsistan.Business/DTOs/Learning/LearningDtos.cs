@@ -51,6 +51,24 @@ public record CreateFlashcardsRequest(string? Title = null);
 
 public record UpdateFlashcardRequest(string Front, string Back);
 
+/// <summary>Desteye elle kart ekleme.</summary>
+public record CreateFlashcardRequest(string Front, string Back);
+
+/// <summary>"Testlerim" listesi. Subject: testin üretildiği belgenin adı; LastScore henüz çözülmediyse null.</summary>
+public record QuizListItemDto(
+    Guid Id,
+    Guid DocumentId,
+    string Title,
+    string Subject,
+    int QuestionCount,
+    SesliAsistan.Entities.Enums.QuizStatus Status,
+    int? LastScore,
+    int Attempts,
+    DateTime CreatedAt);
+
+/// <summary>Günlük test üretim kotası.</summary>
+public record QuizQuotaDto(int Used, int Limit, int Remaining);
+
 /// <param name="NeedsReview">Tanım kalıpla bulunamadıysa true: istemci "Düzenlemeniz önerilir" etiketi gösterir.</param>
 public record FlashcardDto(Guid Id, string Front, string Back, int OrderIndex, bool NeedsReview = false);
 

@@ -1,6 +1,7 @@
 using SesliAsistan.Business.Interfaces;
 using SesliAsistan.YapayZeka;
 using SesliAsistan.YapayZeka.Hafta7;
+using SesliAsistan.YapayZeka.Hafta7.Kartlar;
 using SesliAsistan.YapayZeka.Hafta8;
 using SesliAsistan.YapayZeka.Hafta8.Ozet;
 using SesliAsistan.YapayZeka.Hafta9;
@@ -26,6 +27,7 @@ public static class YapayZekaModulKaydi
 
         services.AddScoped<IFlashcardContentGenerator, KaynakliKartUreticiAdaptoru>();
         services.AddSingleton<ITitleAwareSummarizer, BaslikliOzetleyiciAdaptoru>();
+        services.AddSingleton<IFlashcardCorrectionSink, KartDuzeltmeDeposuAdaptoru>();
         return services;
     }
 }
@@ -55,4 +57,30 @@ public sealed class BaslikliOzetleyiciAdaptoru : ITitleAwareSummarizer
 
     public string Summarize(string text, string? title, SesliAsistan.Entities.Enums.SummaryLength length) =>
         _ozetleyici.Ozetle(text, title, length);
+}
+
+/// <summary>
+/// Hafta 7: Kullanıcının düzelttiği kart tanımlarını yapay zekâ modülünün düzeltme deposuna (JSONL) yazar.
+/// Değerlendirme aracının <c>kalip-adaylari</c> komutu bu dosyadan yeni tanım kalıbı adayları çıkarır.
+/// Depo kişisel veri tutmaz: yalnızca terim, eski ve yeni tanım.
+/// </summary>
+public sealed class KartDuzeltmeDeposuAdaptoru : IFlashcardCorrectionSink
+{
+    private readonly IKartDuzeltmeDeposu _depo;
+    private readonly TimeProvider _saat;
+
+    public KartDuzeltmeDeposuAdaptoru(IKartDuzeltmeDeposu depo, TimeProvider saat)
+    {
+        _depo = depo;
+        _saat = saat;
+    }
+
+    public Task RecordAsync(string term, string oldDefinition, string newDefinition, bool wasFlagged, CancellationToken ct = default) =>
+        _depo.KaydetAsync(new KartDuzeltmesi(
+            term,
+            oldDefinition,
+            newDefinition,
+            // Etiketli (düşük güvenli) kartın tanımı kalıptan değil, terimin geçtiği cümleden gelmişti
+            wasFlagged ? TanimKaynagi.TerimCumlesi : TanimKaynagi.Kalip,
+            _saat.GetUtcNow()), ct);
 }

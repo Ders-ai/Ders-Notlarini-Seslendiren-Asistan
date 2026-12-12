@@ -1,9 +1,11 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using SesliAsistan.Business.DTOs.Learning;
 using SesliAsistan.Business.Exceptions;
 using SesliAsistan.Business.Interfaces;
+using SesliAsistan.Business.Options;
 using SesliAsistan.Business.Speech;
 using SesliAsistan.DataAccess.Repositories;
 using SesliAsistan.Entities.Entities;
@@ -24,6 +26,7 @@ public class QuizService : IQuizService
     private readonly IQuizGenerationQueue? _queue;
     private readonly ISharedContentAccess? _sharedAccess;
     private readonly INotificationService? _notifications;
+    private readonly int _dailyLimit;
 
     public const int MaxDailyQuizzesPerUser = 10;
 
@@ -41,8 +44,11 @@ public class QuizService : IQuizService
         ILogger<QuizService> logger,
         IQuizGenerationQueue? queue = null,
         ISharedContentAccess? sharedAccess = null,
-        INotificationService? notifications = null)
+        INotificationService? notifications = null,
+        IOptions<GroqOptions>? groqOptions = null)
     {
+        // Günlük sınır ayardan (Groq:MaxDailyQuizzesPerUser) okunur; ayar yoksa 10
+        _dailyLimit = groqOptions?.Value.MaxDailyQuizzesPerUser is > 0 and var limit ? limit : MaxDailyQuizzesPerUser;
         _quizzes = quizzes;
         _questions = questions;
         _attempts = attempts;
@@ -64,8 +70,8 @@ public class QuizService : IQuizService
 
         // Kota kontrolü: Günlük test üretim sınırı (10 test)
         var todayCount = await _quizzes.GetDailyCountAsync(userId, DateTime.UtcNow, ct);
-        if (todayCount >= MaxDailyQuizzesPerUser)
-            throw new BusinessValidationException("Quota", $"Günlük test üretim sınırına ({MaxDailyQuizzesPerUser} test) ulaştınız. Lütfen yarın tekrar deneyin.");
+        if (todayCount >= _dailyLimit)
+            throw new BusinessValidationException("Quota", $"Günlük test üretim sınırına ({_dailyLimit} test) ulaştınız. Lütfen yarın tekrar deneyin.");
 
         string defaultTitle;
 
@@ -230,15 +236,18 @@ public class QuizService : IQuizService
         SubmitQuizAttemptRequest request,
         CancellationToken ct = default)
     {
-        var quiz = await _quizzes.GetWithQuestionsAsync(quizId, ct);
+        // Puanlama salt okunurdur: test ve sorular değişiklik izlenmeden okunur, yalnızca deneme kaydı eklenir
+        var quiz = await _quizzes.GetWithQuestionsReadOnlyAsync(quizId, ct);
         if (quiz is null || !await CanViewQuizAsync(userId, quiz, ct))
             throw new NotFoundException("Test bulunamadı.");
 
         if (quiz.Status != QuizStatus.Ready)
             throw new BusinessValidationException("Quiz", "Test henüz hazır değil.");
 
-        var submissionDict = request.Answers?.ToDictionary(a => a.QuestionId, a => a.SelectedOptionIndex)
-                             ?? new Dictionary<Guid, int>();
+        // Aynı soru iki kez gönderilirse son cevap geçerlidir (ToDictionary yinelenen anahtarda hata verirdi)
+        var submissionDict = new Dictionary<Guid, int>();
+        foreach (var a in request.Answers ?? [])
+            submissionDict[a.QuestionId] = a.SelectedOptionIndex;
 
         int correctCount = 0;
         int totalCount = quiz.Questions.Count;
@@ -278,6 +287,18 @@ public class QuizService : IQuizService
             totalCount,
             score,
             results);
+    }
+
+    public async Task<IReadOnlyList<QuizListItemDto>> GetUserQuizzesAsync(Guid userId, CancellationToken ct = default) =>
+        (await _quizzes.GetListByOwnerAsync(userId, ct))
+            .Select(r => new QuizListItemDto(r.Id, r.DocumentId, r.Title, r.DocumentTitle, r.QuestionCount, r.Status,
+                r.LastScore, r.Attempts, r.CreatedAt))
+            .ToList();
+
+    public async Task<QuizQuotaDto> GetQuotaAsync(Guid userId, CancellationToken ct = default)
+    {
+        var used = await _quizzes.GetDailyCountAsync(userId, DateTime.UtcNow, ct);
+        return new QuizQuotaDto(used, _dailyLimit, Math.Max(0, _dailyLimit - used));
     }
 
     public async Task<IReadOnlyList<QuizAttemptHistoryDto>> GetAttemptsHistoryAsync(Guid userId, Guid quizId, CancellationToken ct = default)

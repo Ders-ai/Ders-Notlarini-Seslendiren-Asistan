@@ -30,7 +30,7 @@ public class Hafta7Tests
         return (user, doc, section);
     }
 
-    private static string LongText(int sentences) => string.Join(" ", Enumerable.Range(1, sentences)
+    internal static string LongText(int sentences) => string.Join(" ", Enumerable.Range(1, sentences)
         .Select(i => $"Bu bölümdeki {i:D4} numaralı cümle örnek bir açıklama içermektedir."));
 
     // ---- Parçalı ses ----

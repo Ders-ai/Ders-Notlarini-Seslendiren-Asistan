@@ -133,3 +133,46 @@ public record AdminStatsDto(
     int OpenReportsCount,
     int TotalTtsGenerated,
     int TotalQuizzesGenerated);
+
+/// <summary>Yönetim paneli kullanıcı satırı. Reports: kullanıcının içeriklerine gelen şikâyet sayısı.</summary>
+public record AdminUserDto(
+    Guid Id,
+    string FullName,
+    string Email,
+    UserRole Role,
+    bool Suspended,
+    DateTime? SuspendedUntil,
+    int Reports,
+    int Documents,
+    int Shares,
+    int RemovedContents,
+    DateTime CreatedAt,
+    DateTime? LastLoginAt);
+
+/// <summary>Yönetici işlem kaydı (admin_actions). Action: 1 içerik kaldırma, 2 şikâyet reddi, 3 askıya alma, 4 askıyı kaldırma.</summary>
+public record AuditEntryDto(
+    Guid Id,
+    AdminActionType Action,
+    string Title,
+    string Detail,
+    string Admin,
+    string TargetType,
+    Guid TargetId,
+    string? Reason,
+    DateTime CreatedAt);
+
+/// <summary>Kullanıcının kendi paylaşımları ("Paylaşımlarım").</summary>
+public record MyShareDto(
+    Guid ShareId,
+    SharedContentType ContentType,
+    Guid ContentId,
+    string Title,
+    PrivacyLevel Privacy,
+    Guid? GroupId,
+    string? GroupName,
+    bool UnderReview,
+    bool Removed,
+    DateTime CreatedAt);
+
+/// <summary>Profil sayaçları.</summary>
+public record ProfileStatsDto(int Shares, int Friends, int Groups);

@@ -167,6 +167,9 @@ public interface IFlashcardService
     Task<FlashcardDeckDto> GetDeckAsync(Guid userId, Guid deckId, CancellationToken ct = default);
     Task<FlashcardDto> UpdateCardAsync(Guid userId, Guid cardId, UpdateFlashcardRequest request, CancellationToken ct = default);
     Task DeleteDeckAsync(Guid userId, Guid deckId, CancellationToken ct = default);
+    /// <summary>Desteye elle kart ekler (kart sonuna eklenir).</summary>
+    Task<FlashcardDto> AddCardAsync(Guid userId, Guid deckId, CreateFlashcardRequest request, CancellationToken ct = default);
+    Task DeleteCardAsync(Guid userId, Guid cardId, CancellationToken ct = default);
     Task<AudioResultDto> SynthesizeCardAudioAsync(Guid userId, Guid cardId, string side, string? voice, decimal? speed, CancellationToken ct = default);
 }
 
@@ -178,6 +181,9 @@ public interface IQuizService
     Task<QuizDetailDto> GetQuizAsync(Guid userId, Guid quizId, CancellationToken ct = default);
     Task<QuizAttemptResultDto> SubmitAttemptAsync(Guid userId, Guid quizId, SubmitQuizAttemptRequest request, CancellationToken ct = default);
     Task<IReadOnlyList<QuizAttemptHistoryDto>> GetAttemptsHistoryAsync(Guid userId, Guid quizId, CancellationToken ct = default);
+    /// <summary>"Testlerim": kullanıcının testleri, son puanı ve deneme sayısıyla (en yeni önce).</summary>
+    Task<IReadOnlyList<QuizListItemDto>> GetUserQuizzesAsync(Guid userId, CancellationToken ct = default);
+    Task<QuizQuotaDto> GetQuotaAsync(Guid userId, CancellationToken ct = default);
 }
 
 /// <summary>Arka planda seslendirilecek bölüm parçası. Key: metin özeti + ses + hız (aynı parçanın iki kez üretilmemesi için).</summary>
@@ -235,6 +241,32 @@ public interface IShareService
     Task<FeedItemDto> CreateShareAsync(Guid userId, ShareContentRequest request, CancellationToken ct = default);
     Task<FeedItemDto> UpdateShareAsync(Guid userId, Guid shareId, UpdateShareRequest request, CancellationToken ct = default);
     Task<CopyShareResultDto> CopyShareAsync(Guid userId, Guid shareId, CancellationToken ct = default);
+    /// <summary>Paylaşımı geri alır (paylaşım kaydı silinir; içeriğin kendisi silinmez).</summary>
+    Task DeleteShareAsync(Guid userId, Guid shareId, CancellationToken ct = default);
+}
+
+/// <summary>Kullanıcının kendi paylaşımları ve profil sayaçları.</summary>
+public interface IProfileQueryService
+{
+    Task<IReadOnlyList<MyShareDto>> GetMySharesAsync(Guid userId, CancellationToken ct = default);
+    Task<ProfileStatsDto> GetStatsAsync(Guid userId, CancellationToken ct = default);
+}
+
+/// <summary>Yönetim paneli (FG-8): kullanıcı listesi, kullanıcı ayrıntısı ve denetim kaydı.</summary>
+public interface IAdminQueryService
+{
+    Task<PagedResult<AdminUserDto>> GetUsersAsync(string? search, int page, int pageSize, CancellationToken ct = default);
+    Task<AdminUserDto> GetUserAsync(Guid userId, CancellationToken ct = default);
+    Task<IReadOnlyList<AuditEntryDto>> GetAuditAsync(int limit, CancellationToken ct = default);
+}
+
+/// <summary>
+/// Düzeltilen bilgi kartlarını tanım kalıbı çalışması için dışarıya (ör. yapay zekâ modülünün düzeltme deposu) iletir.
+/// Kayıtlı değilse düzeltmeler yalnızca veritabanında (flashcard_corrections) tutulur.
+/// </summary>
+public interface IFlashcardCorrectionSink
+{
+    Task RecordAsync(string term, string oldDefinition, string newDefinition, bool wasFlagged, CancellationToken ct = default);
 }
 
 public interface IFeedService

@@ -25,6 +25,11 @@ public class FlashcardService : IFlashcardService
 
     private readonly IGenericRepository<FlashcardCorrection>? _corrections;
     private readonly IFlashcardContentGenerator? _contentGenerator;
+    private readonly IFlashcardCorrectionSink? _correctionSink;
+
+    /// <summary>Elle eklenen kartın ön ve arka yüzü için üst sınır (karakter).</summary>
+    public const int MaxFrontLength = 500;
+    public const int MaxBackLength = 4000;
 
     /// <summary>Dış üreticiden istenen kart sayısı.</summary>
     public const int GeneratedCardCount = 10;
@@ -41,8 +46,10 @@ public class FlashcardService : IFlashcardService
         ILogger<FlashcardService> logger,
         ISharedContentAccess? sharedAccess = null,
         IGenericRepository<FlashcardCorrection>? corrections = null,
-        IFlashcardContentGenerator? contentGenerator = null)
+        IFlashcardContentGenerator? contentGenerator = null,
+        IFlashcardCorrectionSink? correctionSink = null)
     {
+        _correctionSink = correctionSink;
         _contentGenerator = contentGenerator;
         _corrections = corrections;
         _decks = decks;
@@ -148,12 +155,13 @@ public class FlashcardService : IFlashcardService
 
     public async Task<IReadOnlyList<FlashcardDeckListItemDto>> GetUserDecksAsync(Guid userId, CancellationToken ct = default)
     {
-        var decks = await _decks.GetByOwnerAsync(userId, ct);
+        // Kart sayıları veritabanında sayılır; kartların kendisi yüklenmez
+        var decks = await _decks.GetSummariesByOwnerAsync(userId, ct);
         return decks.Select(d => new FlashcardDeckListItemDto(
             d.Id,
             d.DocumentId,
             d.Title,
-            d.Cards.Count,
+            d.CardCount,
             d.Privacy,
             d.CreatedAt)).ToList();
     }
@@ -202,6 +210,10 @@ public class FlashcardService : IFlashcardService
             }, ct);
         }
 
+        var oldFront = card.Front;
+        var oldBack = card.Back;
+        var wasFlagged = card.NeedsReview;
+
         card.Front = newFront;
         card.Back = newBack;
         // Kullanıcı kartı düzelttiğinde "Düzenlemeniz önerilir" etiketi kalkar
@@ -210,7 +222,51 @@ public class FlashcardService : IFlashcardService
         _cards.Update(card);
         await _uow.SaveChangesAsync(ct);
 
+        // Tanım değiştiyse düzeltme, tanım kalıbı çalışması için dışarıya da iletilir; hata kart güncellemesini bozmaz
+        if (_correctionSink is not null && newBack != oldBack)
+        {
+            try
+            {
+                await _correctionSink.RecordAsync(oldFront, oldBack, newBack, wasFlagged, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "Kart düzeltmesi düzeltme deposuna yazılamadı (kart {CardId}).", card.Id);
+            }
+        }
+
         return new FlashcardDto(card.Id, card.Front, card.Back, card.OrderIndex, card.NeedsReview);
+    }
+
+    public async Task<FlashcardDto> AddCardAsync(Guid userId, Guid deckId, CreateFlashcardRequest request, CancellationToken ct = default)
+    {
+        if (!await _decks.Query().AnyAsync(d => d.Id == deckId && d.OwnerId == userId, ct))
+            throw new NotFoundException("Deste bulunamadı.");
+
+        var front = request.Front?.Trim() ?? "";
+        var back = request.Back?.Trim() ?? "";
+        if (front.Length == 0 || back.Length == 0)
+            throw new BusinessValidationException("Card", "Kart ön ve arka yüzü boş olamaz.");
+        if (front.Length > MaxFrontLength || back.Length > MaxBackLength)
+            throw new BusinessValidationException("Card", $"Ön yüz en fazla {MaxFrontLength}, arka yüz en fazla {MaxBackLength} karakter olabilir.");
+
+        var nextOrder = await _cards.Query().Where(c => c.DeckId == deckId).Select(c => (int?)c.OrderIndex).MaxAsync(ct) ?? -1;
+        var card = new Flashcard { DeckId = deckId, Front = front, Back = back, OrderIndex = nextOrder + 1 };
+        await _cards.AddAsync(card, ct);
+        await _uow.SaveChangesAsync(ct);
+
+        return new FlashcardDto(card.Id, card.Front, card.Back, card.OrderIndex, card.NeedsReview);
+    }
+
+    public async Task DeleteCardAsync(Guid userId, Guid cardId, CancellationToken ct = default)
+    {
+        var card = await _cards.Query().Include(c => c.Deck).FirstOrDefaultAsync(c => c.Id == cardId, ct);
+        if (card is null || card.Deck.OwnerId != userId)
+            throw new NotFoundException("Kart bulunamadı.");
+
+        // Kartın tekrar ilerlemesi (flashcard_review_states) veritabanında kademeli silinir
+        _cards.Remove(card);
+        await _uow.SaveChangesAsync(ct);
     }
 
     private async Task<IReadOnlyList<GeneratedFlashcard>> TryGenerateAsync(

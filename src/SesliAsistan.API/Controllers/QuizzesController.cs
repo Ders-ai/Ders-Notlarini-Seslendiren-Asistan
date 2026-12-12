@@ -52,4 +52,16 @@ public class QuizzesController : ControllerBase
     [ProducesResponseType<IReadOnlyList<QuizAttemptHistoryDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<QuizAttemptHistoryDto>>> GetHistory(Guid quizId, CancellationToken ct) =>
         Ok(await _quizzes.GetAttemptsHistoryAsync(User.GetUserId(), quizId, ct));
+
+    /// <summary>"Testlerim": kullanıcının testleri, son puanı ve deneme sayısıyla (en yeni önce).</summary>
+    [HttpGet("api/v1/quizzes")]
+    [ProducesResponseType<IReadOnlyList<QuizListItemDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<QuizListItemDto>>> GetMyQuizzes(CancellationToken ct) =>
+        Ok(await _quizzes.GetUserQuizzesAsync(User.GetUserId(), ct));
+
+    /// <summary>Günlük test üretim kotası: bugün üretilen, sınır ve kalan.</summary>
+    [HttpGet("api/v1/quizzes/quota")]
+    [ProducesResponseType<QuizQuotaDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<QuizQuotaDto>> GetQuota(CancellationToken ct) =>
+        Ok(await _quizzes.GetQuotaAsync(User.GetUserId(), ct));
 }

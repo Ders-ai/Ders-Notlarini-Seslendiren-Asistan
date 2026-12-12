@@ -66,4 +66,16 @@ public class UsersController : ControllerBase
         await _users.DeleteAccountAsync(User.GetUserId(), ct);
         return NoContent();
     }
+
+    /// <summary>"Paylaşımlarım": kullanıcının kendi paylaşımları (en yeni önce).</summary>
+    [HttpGet("shares")]
+    [ProducesResponseType<IReadOnlyList<MyShareDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<MyShareDto>>> GetMyShares([FromServices] IProfileQueryService profile, CancellationToken ct) =>
+        Ok(await profile.GetMySharesAsync(User.GetUserId(), ct));
+
+    /// <summary>Profil sayaçları: paylaşım, arkadaş ve grup sayısı.</summary>
+    [HttpGet("stats")]
+    [ProducesResponseType<ProfileStatsDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ProfileStatsDto>> GetStats([FromServices] IProfileQueryService profile, CancellationToken ct) =>
+        Ok(await profile.GetStatsAsync(User.GetUserId(), ct));
 }

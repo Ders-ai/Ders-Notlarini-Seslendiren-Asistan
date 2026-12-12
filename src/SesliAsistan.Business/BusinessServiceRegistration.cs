@@ -77,6 +77,8 @@ public static class BusinessServiceRegistration
         services.AddScoped<INotificationSettingsService, NotificationSettingsService>();
         services.AddScoped<IModerationService, ModerationService>();
         services.AddScoped<IReviewService, ReviewService>();
+        services.AddScoped<IProfileQueryService, ProfileQueryService>();
+        services.AddScoped<IAdminQueryService, AdminQueryService>();
         services.AddScoped<IReviewReminderService, ReviewReminderService>();
         services.TryAddScoped<IReviewReminderSender, NotificationReviewReminderSender>();
         return services;
