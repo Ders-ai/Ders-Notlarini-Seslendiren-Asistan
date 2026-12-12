@@ -154,6 +154,22 @@ Uzun ve daha önce dinlenmemiş bölümlerde `.../audio/parts` uç noktası ilk 
 parçaları arka plan kuyruğuna ekler. Oynatıcı ilk parçayı çalarken uç noktayı tekrar sorgulayarak hazır olan
 parçaları sıraya ekler. Aynı parça (aynı metin, ses ve hız) aynı anda iki kez üretilmez.
 
+### Aralıklı tekrar (Hafta 8, FG-6)
+
+Leitner kutu sistemi: 5 kutu, aralıklar 1/2/4/8/16 gün. "Biliyorum" kartı bir üst kutuya taşır, "Tekrar et" 1. kutuya
+döndürür. Kurallar saf bir sınıftadır (`LeitnerScheduler`); zaman `TimeProvider` ile dışarıdan verilir, testlerde sahte
+saatle günler ileri sarılır. İlerleme kartta değil, kullanıcı ve kart başına tek satır tutan `flashcard_review_states`
+tablosundadır; kaydı olmayan kart "yeni"dir ve tekrar listesi tek bir LEFT JOIN sorgusuyla alınır.
+`ReviewReminderWorker` her gün ayarlı saatte çalışır, tekrar zamanı gelmiş kartı olan kullanıcılara `ReviewReminder`
+türünde bildirim gönderir (ayarı kapalı, askıdaki ya da o gün zaten hatırlatma almış kullanıcılar atlanır).
+
+### Çevrimdışı dinleme ve cümle vurgulama (Hafta 8, FG-9)
+
+Ses parçaları, cümle zamanlamaları (Azure kelime sınırları ya da ses süresinden tahmin) ve SHA-256 doğrulamalı indirme
+paketi yapay zekâ modülünden (Hafta 8) gelir; `OfflineAudioController` bunları mobilin beklediği biçime çevirir.
+Telefon parçaları `Authorization` başlığı göndermeden indirdiği için her parça 6 saat geçerli, HMAC imzalı
+`/api/v1/audio/files` bağlantısıyla verilir; imza dosya anahtarına bağlıdır, başka dosya için kullanılamaz.
+
 ## Performans
 
 | Önlem | Amaç |

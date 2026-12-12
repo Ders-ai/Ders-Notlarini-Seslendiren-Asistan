@@ -31,6 +31,7 @@ builder.Services.AddHostedService<DocumentProcessingWorker>();
 builder.Services.AddHostedService<QuizGenerationWorker>();
 builder.Services.AddHostedService<PushNotificationWorker>();
 builder.Services.AddHostedService<AudioPartWorker>();
+builder.Services.AddHostedService<ReviewReminderWorker>();
 
 // Hafta 7: JSON yanıtları Brotli/Gzip ile sıkıştırılır (akış ve konu ağacında ~%70 küçülme).
 // Ses dosyaları (audio/mpeg) zaten sıkıştırılmış olduğu için listeye alınmaz; Range istekleri etkilenmez.

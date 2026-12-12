@@ -8,11 +8,11 @@ Tasarım belgeleri (gereksinim analizi, mimari ve ER diyagramları) [`docs/`](do
 
 | Proje | Sorumluluk |
 |---|---|
-| `SesliAsistan.Entities` | Varlık (entity) sınıfları ve enum'lar (21 tablo) — hiçbir katmana bağımlı değil |
+| `SesliAsistan.Entities` | Varlık (entity) sınıfları ve enum'lar (22 tablo) — hiçbir katmana bağımlı değil |
 | `SesliAsistan.DataAccess` | EF Core `AppDbContext`, Fluent API konfigürasyonları, repository'ler, Unit of Work |
 | `SesliAsistan.Business` | İş kuralları, DTO'lar, doğrulama (FluentValidation), JWT/BCrypt, metin çıkarma (PdfPig, OpenXML), NLP (TextRank, KeyTermExtractor), TTS ve GenAI |
-| `SesliAsistan.API` | Controller'lar (61 uç nokta), SignalR hub (`/hubs/notifications`), arka plan işleyicileri (belge işleme, test üretimi, ses parçaları, telefon bildirimleri), kimlik doğrulama, RBAC, kullanıcı/IP bazlı istek sınırı, yanıt sıkıştırma, Swagger |
-| `SesliAsistan.Tests` | xUnit birim testleri (185 senaryo) |
+| `SesliAsistan.API` | Controller'lar (67 uç nokta), SignalR hub (`/hubs/notifications`), arka plan işleyicileri (belge işleme, test üretimi, ses parçaları, telefon bildirimleri, günlük tekrar hatırlatması), kimlik doğrulama, RBAC, kullanıcı/IP bazlı istek sınırı, yanıt sıkıştırma, Swagger |
+| `SesliAsistan.Tests` | xUnit birim testleri (212 senaryo) |
 
 Bağımlılık yönü: `API → Business → DataAccess → Entities`
 
@@ -39,7 +39,7 @@ docker compose up -d                       # PostgreSQL + Redis
 dotnet tool install --global dotnet-ef     # bir kez
 dotnet ef database update -p src/SesliAsistan.DataAccess -s src/SesliAsistan.API
 dotnet run --project src/SesliAsistan.API  # Swagger: https://localhost:7180/swagger
-dotnet test                                # 185 birim testi çalıştırır
+dotnet test                                # 212 birim testi çalıştırır
 ```
 
 Migration'lar depoda hazırdır; yeni migration oluşturmaya gerek yoktur. Geliştirme ortamında (`Development`)
@@ -83,13 +83,25 @@ Yük testi (k6, 100 eşzamanlı kullanıcı): `k6 run -e BASE_URL=http://localho
   true olana kadar tekrar sorgulanarak hazır olan parçalar sıraya eklenir.
 - **Düşük güvenli kartlar:** Tanımı kalıpla bulunamayan kartlarda `needsReview: true` gelir ("Düzenlemeniz önerilir");
   kart düzenlenince false olur. Değişen kartların eski ve yeni hâli `flashcard_corrections` tablosunda saklanır.
+- **Aralıklı tekrar (Leitner):** "Bugün tekrar et" listesi `GET /api/v1/reviews/due?deckId=&limit=20` ile alınır
+  (önce gecikmiş kartlar, sonra yeni kartlar). Her cevap `POST /api/v1/reviews/{cardId}` gövdesinde
+  `{ "correct": true }` ("Biliyorum") ya da `false` ("Tekrar et") ile gönderilir; yanıtta yeni kutu ve sonraki tekrar
+  zamanı döner. Kutular 1–5, aralıklar 1/2/4/8/16 gündür. Deste ekranındaki ilerleme çubuğu için
+  `GET /api/v1/decks/{id}/review-stats` (`boxCounts`, `newCards`, `dueNow`, `masteredPercent`).
+- **Tekrar hatırlatması:** Her gün `ReviewReminder:HourUtc` saatinde (varsayılan 16:00 UTC = 19:00 TR) tekrar zamanı
+  gelmiş kartı olan kullanıcılara `ReviewReminder` türünde bildirim gider (ayarlardan kapatılabilir).
+- **Çevrimdışı dinleme:** `GET .../sections/{sid}/audio/download?voice=` indirme paketini döner: her parça için imzalı
+  `url`, `sizeBytes`, `sha256`, `durationMs` ve cümle zamanlaması (`timing`). Parçalar henüz üretiliyorsa `202` döner
+  (`Retry-After: 3`, gövdede `readyParts/totalParts`); istemci birkaç saniye sonra tekrar ister.
+- **Okunan cümleyi vurgulama:** Parça zamanlaması `GET .../audio/parts/{index}/timing?voice=` ile de alınabilir
+  (`sentences[{ index, text, startMs, endMs }]`, `estimated`).
 - **Akıştaki öğe sayısı:** `GET /api/v1/feed` öğelerindeki `itemCount`, destede kart, testte soru sayısıdır (özetlerde 0).
 - **İstek sınırı:** Giriş yapmış kullanıcı başına dakikada 300, giriş yapmamış istemcide IP başına 120 istek;
   giriş/kayıt uçlarında IP başına dakikada 10. Aşıldığında `429` döner.
 - **Moderasyon kararı:** `PUT /api/v1/admin/reports/{id}` gövdesindeki `decision` değeri `1` (incelemeye al),
   `3` (içeriği kaldır) veya `4` (şikâyeti reddet) olabilir.
 
-## Hazır Uç Noktalar (v1 - 61 Endpoint)
+## Hazır Uç Noktalar (v1 - 67 Endpoint)
 
 ### 1. Kimlik Doğrulama ve Profil (FG-1)
 - `POST /api/v1/auth/register` — Yeni kullanıcı kaydı
@@ -114,6 +126,9 @@ Yük testi (k6, 100 eşzamanlı kullanıcı): `k6 run -e BASE_URL=http://localho
 - `GET /api/v1/documents/{id}/sections/{sid}/audio` — Bölüm seslendirmesi (önbellek destekli)
 - `GET /api/v1/documents/{id}/sections/{sid}/audio/parts` — Parçalı ses: ilk parça hemen, kalanlar arka planda
 - `GET /api/v1/audio/{audioId}?expires=&sig=` — Ses dosyasını imzalı bağlantıyla akış (stream) olarak çalma (Range header)
+- `GET /api/v1/documents/{id}/sections/{sid}/audio/download?voice=` — Çevrimdışı dinleme paketi (SHA-256 doğrulamalı, FG-9)
+- `GET /api/v1/documents/{id}/sections/{sid}/audio/parts/{index}/timing?voice=` — Okunan cümle vurgulaması için zamanlama (FG-9)
+- `GET /api/v1/audio/files?key=&expires=&sig=` — İndirme paketindeki ses parçasını imzalı bağlantıyla iletme
 - `GET /api/v1/tts/voices` — Kullanılabilir Türkçe sesler
 - `PUT /api/v1/documents/{id}/progress` — Dinleme konumunu kaydetme
 - `GET /api/v1/documents/{id}/progress` — Kaldığı yerden devam bilgisi
@@ -130,6 +145,9 @@ Yük testi (k6, 100 eşzamanlı kullanıcı): `k6 run -e BASE_URL=http://localho
 - `PUT /api/v1/flashcards/{cardId}` — Kartı düzenleme
 - `DELETE /api/v1/flashcard-decks/{deckId}` — Desteyi silme
 - `GET /api/v1/flashcards/{cardId}/audio` — Kartın sesli hâli (ön / arka)
+- `GET /api/v1/reviews/due?deckId=&limit=20` — Aralıklı tekrar: tekrar zamanı gelmiş kartlar (önce gecikmiş, sonra yeni)
+- `POST /api/v1/reviews/{cardId}` — Karta verilen cevabı kaydetme; yeni kutu ve sonraki tekrar zamanı
+- `GET /api/v1/decks/{id}/review-stats` — Kutu dağılımı, bugün tekrar edilecek kart sayısı, öğrenilen oran
 
 ### 6. GenAI ile Çoktan Seçmeli Testler (FG-6)
 - `POST /api/v1/documents/{id}/quizzes` — Groq API ile test üretme isteği (202 Accepted)

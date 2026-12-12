@@ -87,6 +87,29 @@ public class FlashcardCorrection : BaseEntity
     public bool WasFlagged { get; set; }
 }
 
+/// <summary>
+/// Hafta 8: Kullanıcının bir bilgi kartındaki aralıklı tekrar (Leitner) ilerlemesi. Kullanıcı ve kart başına tek satır
+/// tutulur; böylece paylaşılan veya kopyalanan destelerde her kullanıcının ilerlemesi birbirinden bağımsızdır.
+/// Kaydı olmayan kart o kullanıcı için "yeni" kabul edilir.
+/// </summary>
+public class FlashcardReviewState : BaseEntity
+{
+    public Guid UserId { get; set; }
+    public User User { get; set; } = null!;
+    public Guid FlashcardId { get; set; }
+    public Flashcard Flashcard { get; set; } = null!;
+
+    /// <summary>1–5 arası Leitner kutusu. Doğru cevapta bir üst kutuya, yanlışta 1. kutuya geçer.</summary>
+    public int Box { get; set; } = 1;
+    /// <summary>Kartın bir sonraki tekrar zamanı (UTC).</summary>
+    public DateTime DueAt { get; set; }
+    public DateTime? LastReviewedAt { get; set; }
+    public int ReviewCount { get; set; }
+    public int CorrectCount { get; set; }
+    /// <summary>Kartın kaç kez "unutulup" üst kutudan 1. kutuya geri döndüğü (zorlanılan kartları göstermek için).</summary>
+    public int LapseCount { get; set; }
+}
+
 /// <summary>FG-6: GenAI ile üretilen çoktan seçmeli test.</summary>
 public class Quiz : BaseEntity
 {

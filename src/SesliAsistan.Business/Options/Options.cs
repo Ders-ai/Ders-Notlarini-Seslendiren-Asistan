@@ -42,6 +42,15 @@ public class GroqOptions
     public int MaxDailyQuizzesPerUser { get; set; } = 10;
 }
 
+/// <summary>Hafta 8: Aralıklı tekrar hatırlatması.</summary>
+public class ReviewReminderOptions
+{
+    public const string SectionName = "ReviewReminder";
+    public bool Enabled { get; set; } = true;
+    /// <summary>Hatırlatmanın gönderileceği saat (UTC). 16 = Türkiye saatiyle 19:00.</summary>
+    public int HourUtc { get; set; } = 16;
+}
+
 /// <summary>FG-7: Expo telefon bildirimi servisi (ücretsiz). Erişim anahtarı isteğe bağlıdır.</summary>
 public class ExpoPushOptions
 {

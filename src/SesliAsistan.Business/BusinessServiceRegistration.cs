@@ -18,9 +18,11 @@ public static class BusinessServiceRegistration
         services.Configure<TtsOptions>(configuration.GetSection(TtsOptions.SectionName));
         services.Configure<GroqOptions>(configuration.GetSection(GroqOptions.SectionName));
         services.Configure<ExpoPushOptions>(configuration.GetSection(ExpoPushOptions.SectionName));
+        services.Configure<ReviewReminderOptions>(configuration.GetSection(ReviewReminderOptions.SectionName));
 
         services.AddValidatorsFromAssembly(typeof(BusinessServiceRegistration).Assembly);
 
+        services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IPasswordHasher, BCryptPasswordHasher>();
         services.AddSingleton<ITokenService, JwtTokenService>();
         services.AddSingleton<IFileValidator, FileValidator>();
@@ -74,6 +76,9 @@ public static class BusinessServiceRegistration
         services.AddScoped<IDeviceService, DeviceService>();
         services.AddScoped<INotificationSettingsService, NotificationSettingsService>();
         services.AddScoped<IModerationService, ModerationService>();
+        services.AddScoped<IReviewService, ReviewService>();
+        services.AddScoped<IReviewReminderService, ReviewReminderService>();
+        services.TryAddScoped<IReviewReminderSender, NotificationReviewReminderSender>();
         return services;
     }
 }

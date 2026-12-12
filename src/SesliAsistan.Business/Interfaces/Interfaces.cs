@@ -114,6 +114,10 @@ public interface IAudioUrlSigner
 {
     string CreateUrl(Guid audioId, DateTimeOffset? now = null);
     bool IsValid(Guid audioId, long expiresUnixSeconds, string? signature, DateTimeOffset? now = null);
+
+    /// <summary>Depodaki bir ses dosyası (ör. çevrimdışı indirme parçası) için süreli ve imzalı bağlantı.</summary>
+    string CreateFileUrl(string storageKey, DateTimeOffset? now = null);
+    bool IsValidFile(string storageKey, long expiresUnixSeconds, string? signature, DateTimeOffset? now = null);
 }
 
 public interface IListeningProgressService
@@ -330,3 +334,31 @@ public interface IModerationService
     Task<AdminStatsDto> GetStatsAsync(Guid adminId, CancellationToken ct = default);
 }
 
+
+// ---- Hafta 8: Aralıklı tekrar (Leitner) ----
+
+public interface IReviewService
+{
+    /// <summary>Tekrar zamanı gelmiş kartlar: önce gecikmiş olanlar, sonra yeni kartlar. deckId verilmezse tüm desteler.</summary>
+    Task<IReadOnlyList<SesliAsistan.Business.DTOs.Learning.DueCardDto>> GetDueCardsAsync(Guid userId, Guid? deckId, int limit, CancellationToken ct = default);
+
+    /// <summary>Karta verilen cevabı kaydeder; kartın yeni kutusunu ve bir sonraki tekrar zamanını döner.</summary>
+    Task<SesliAsistan.Business.DTOs.Learning.ReviewResultDto> SubmitAsync(Guid userId, Guid cardId, SesliAsistan.Business.DTOs.Learning.SubmitReviewRequest request, CancellationToken ct = default);
+
+    Task<SesliAsistan.Business.DTOs.Learning.DeckReviewStatsDto> GetDeckStatsAsync(Guid userId, Guid deckId, CancellationToken ct = default);
+}
+
+/// <param name="DueCount">Kullanıcının tekrar zamanı gelmiş kart sayısı.</param>
+public record DueReminder(Guid UserId, int DueCount);
+
+/// <summary>Tekrar hatırlatmasını kullanıcıya iletir (varsayılan: uygulama içi + telefon bildirimi).</summary>
+public interface IReviewReminderSender
+{
+    Task SendAsync(DueReminder reminder, CancellationToken ct = default);
+}
+
+public interface IReviewReminderService
+{
+    /// <summary>Tekrar zamanı gelmiş kartı olan kullanıcılara hatırlatma gönderir; gönderilen kullanıcı sayısını döner.</summary>
+    Task<int> SendDueRemindersAsync(CancellationToken ct = default);
+}

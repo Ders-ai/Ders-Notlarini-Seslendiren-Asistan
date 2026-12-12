@@ -43,9 +43,25 @@ public class AudioUrlSigner : IAudioUrlSigner
         return CryptographicOperations.FixedTimeEquals(expected, actual);
     }
 
-    private string Sign(Guid audioId, long expires)
+    public string CreateFileUrl(string storageKey, DateTimeOffset? now = null)
     {
-        var payload = Encoding.UTF8.GetBytes($"{audioId:N}.{expires}");
-        return Convert.ToHexStringLower(HMACSHA256.HashData(_key, payload));
+        var expires = (now ?? DateTimeOffset.UtcNow).Add(Lifetime).ToUnixTimeSeconds();
+        return $"/api/v1/audio/files?key={Uri.EscapeDataString(storageKey)}&expires={expires}&sig={SignPayload($"file:{storageKey}.{expires}")}";
     }
+
+    public bool IsValidFile(string storageKey, long expiresUnixSeconds, string? signature, DateTimeOffset? now = null)
+    {
+        if (string.IsNullOrWhiteSpace(storageKey) || string.IsNullOrWhiteSpace(signature)) return false;
+        if (expiresUnixSeconds < (now ?? DateTimeOffset.UtcNow).ToUnixTimeSeconds()) return false;
+
+        var expected = Encoding.ASCII.GetBytes(SignPayload($"file:{storageKey}.{expiresUnixSeconds}"));
+        var actual = Encoding.ASCII.GetBytes(signature.Trim().ToLowerInvariant());
+        return CryptographicOperations.FixedTimeEquals(expected, actual);
+    }
+
+    private string Sign(Guid audioId, long expires) => SignPayload($"{audioId:N}.{expires}");
+
+    // Kimlikli ses ("{id}.{expires}") ve dosya ("file:{anahtar}.{expires}") imzaları farklı önekle ayrılır
+    private string SignPayload(string payload) =>
+        Convert.ToHexStringLower(HMACSHA256.HashData(_key, Encoding.UTF8.GetBytes(payload)));
 }
