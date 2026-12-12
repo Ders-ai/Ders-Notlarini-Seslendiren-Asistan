@@ -1,0 +1,5 @@
+Normalizasyon, ilişkisel veritabanında veri tekrarını azaltma sürecidir. Tekrarlanan veri, güncelleme sırasında tutarsızlıklara yol açar. Normalizasyon tabloları daha küçük ve ilişkili tablolara ayırır. Her ayırma adımı bir normal form ile tanımlanır. Normalizasyonun amacı veri bütünlüğünü korumaktır.
+
+Birinci normal formda her sütun tek bir değer içerir. İkinci normal formda anahtar olmayan her sütun birincil anahtarın tamamına bağlıdır. Üçüncü normal formda anahtar olmayan sütunlar birbirine bağlı olmaz. Bir tablo üçüncü normal formdaysa çoğu güncelleme sorunu ortadan kalkar. Normal formlar sırayla uygulanır ve her biri bir öncekini kapsar.
+
+Aşırı normalizasyon sorgu performansını düşürebilir. Çok sayıda tablo, sorgularda çok sayıda birleştirme işlemi gerektirir. Raporlama sistemlerinde bu yüzden bazen bilinçli olarak tekrar eklenir. Bu işleme denormalizasyon denir. Tasarımcı, bütünlük ile performans arasında bilinçli bir seçim yapmalıdır.

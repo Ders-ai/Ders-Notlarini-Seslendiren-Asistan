@@ -1,0 +1,5 @@
+Veri yapıları, verilerin bellekte düzenlenme ve saklanma biçimidir. Bir dizide elemanlar bellekte ardışık olarak tutulur. Dizilerde bir elemana indeks ile sabit sürede erişilir. Diziye eleman eklemek ise diğer elemanların kaydırılmasını gerektirebilir. Doğru veri yapısını seçmek programın hızını doğrudan belirler.
+
+Bağlı liste, her düğümün bir sonraki düğümün adresini tuttuğu yapıdır. Bağlı listede eleman ekleme ve silme işlemleri kolaydır. Buna karşın bir elemana ulaşmak için listeyi baştan gezmek gerekir. Bağlı listede düğümler bellekte dağınık durabilir. Sık ekleme ve silme yapılan durumlarda bağlı liste diziden daha uygundur.
+
+Yığın, son giren elemanın ilk çıktığı bir yapıdır. Kuyruk ise ilk giren elemanın ilk çıktığı yapıdır. Yığın fonksiyon çağrılarında, kuyruk ise yazıcı işlerinde kullanılır. Her iki yapı da dizi ya da bağlı liste ile gerçeklenebilir. Yığın ve kuyruk, erişim kuralı sınırlandırılmış doğrusal yapılardır.
