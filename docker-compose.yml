@@ -1,4 +1,7 @@
-# Geliştirme ortamı: PostgreSQL + Redis
+# Geliştirme ve deneme ortamı: API + PostgreSQL + Redis
+#   Yalnızca veritabanı ve Redis:  docker compose up -d postgres redis   (API'yi dotnet run ile çalıştırırken)
+#   Hepsi birlikte:                 docker compose up --build             (API http://localhost:5180)
+# Gizli değerler .env dosyasından okunur (.env.example dosyasını kopyalayın).
 services:
   postgres:
     image: postgres:16-alpine
@@ -6,14 +9,44 @@ services:
     environment:
       POSTGRES_DB: sesli_asistan
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
     ports: ["5432:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d sesli_asistan"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
   redis:
     image: redis:7-alpine
     container_name: sesli-redis
     ports: ["6379:6379"]
 
+  api:
+    build: .
+    image: sesli-asistan-api
+    container_name: sesli-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      # Bekleyen migration'lar açılışta uygulanır (boş veritabanında tablolar oluşturulur)
+      Database__MigrateOnStartup: "true"
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=sesli_asistan;Username=postgres;Password=${POSTGRES_PASSWORD:-postgres}
+      ConnectionStrings__Redis: redis:6379
+      # En az 32 karakter; tanımlanmazsa API açılışta "Jwt:Secret en az 32 karakter olmalıdır" hatasıyla durur
+      Jwt__Secret: ${JWT_SECRET:-}
+      Tts__AzureApiKey: ${AZURE_SPEECH_KEY:-}
+      Tts__AzureRegion: ${AZURE_SPEECH_REGION:-westeurope}
+      Groq__ApiKey: ${GROQ_API_KEY:-}
+      ExpoPush__AccessToken: ${EXPO_ACCESS_TOKEN:-}
+    ports: ["5180:8080"]
+    volumes: [storage:/app/storage]
+
 volumes:
   pgdata:
+  storage:

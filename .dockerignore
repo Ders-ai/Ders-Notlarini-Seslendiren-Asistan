@@ -1,0 +1,15 @@
+**/bin/
+**/obj/
+**/storage/
+**/TestResults/
+**/node_modules/
+.git/
+.vs/
+.vscode/
+.idea/
+mobile/
+tests/
+docs/
+**/*.user
+**/appsettings.Local.json
+**/.env
