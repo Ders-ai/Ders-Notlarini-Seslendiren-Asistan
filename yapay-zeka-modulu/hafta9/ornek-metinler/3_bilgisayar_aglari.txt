@@ -1,0 +1,5 @@
+OSI modeli, ağ iletişimini yedi katmana ayıran başvuru modelidir. En altta fiziksel katman bitlerin kablo ya da kablosuz ortamda iletimini sağlar. Veri bağı katmanı aynı ağdaki cihazlar arasında çerçeve iletir. Ağ katmanı paketlerin farklı ağlar arasında yönlendirilmesinden sorumludur. Katmanlı yapı, her katmanın yalnızca kendi görevine odaklanmasını sağlar.
+
+Taşıma katmanı uçtan uca veri iletimini yönetir. TCP bağlantı kurar, paketlerin sırasını korur ve kaybolan paketleri yeniden gönderir. UDP ise bağlantı kurmaz ve teslimat garantisi vermez. Bu nedenle UDP canlı yayın gibi gecikmeye duyarlı uygulamalarda tercih edilir. Güvenilirlik gerekiyorsa TCP, hız gerekiyorsa UDP seçilir.
+
+Uygulama katmanı kullanıcıya en yakın katmandır. HTTP web sayfalarının, DNS ise alan adlarının çözümlenmesinin protokolüdür. E-posta gönderimi SMTP protokolü ile yapılır. Bu protokoller alt katmanların sunduğu hizmetleri kullanır. Uygulama katmanı protokolleri, ağın kullanıcıya görünen yüzüdür.
