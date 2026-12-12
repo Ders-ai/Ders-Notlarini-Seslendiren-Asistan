@@ -34,7 +34,11 @@ public class GroqOptions
     public const string SectionName = "Groq";
     /// <summary>Üretimde ortam değişkeni / user-secrets ile verilir. Boş bırakılırsa mock üretici kullanılır.</summary>
     public string ApiKey { get; set; } = "";
-    public string Model { get; set; } = "llama-3.3-70b-versatile";
+    /// <summary>
+    /// Groq, llama-3.3-70b-versatile modelini 16 Ağustos 2026'da kapattı; yerine önerdiği model kullanılır.
+    /// </summary>
+    public const string DefaultModel = "openai/gpt-oss-120b";
+    public string Model { get; set; } = DefaultModel;
     public int MaxDailyQuizzesPerUser { get; set; } = 10;
 }
 

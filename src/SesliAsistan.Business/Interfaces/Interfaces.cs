@@ -127,6 +127,27 @@ public interface ITextRankSummarizer
     string Summarize(string text, SummaryLength length);
 }
 
+/// <summary>
+/// Bölüm başlığını da kullanan özetleyici (ör. yapay zekâ modülündeki paragraf ağırlıklı özetleyici).
+/// Kayıtlı değilse <see cref="ITextRankSummarizer"/> kullanılır.
+/// </summary>
+public interface ITitleAwareSummarizer
+{
+    string Summarize(string text, string? title, SummaryLength length);
+}
+
+/// <summary>Dış üreticiden gelen bilgi kartı. NeedsReview true ise mobilde "Düzenlemeniz önerilir" etiketi gösterilir.</summary>
+public record GeneratedFlashcard(string Front, string Back, bool NeedsReview);
+
+/// <summary>
+/// Bölümden bilgi kartı üreten dış üretici (ör. kaynak kısıtlı GenAI kart üretimi). Kayıtlı değilse, boş liste dönerse
+/// ya da hata verirse FlashcardService kendi kural tabanlı üretimini kullanır.
+/// </summary>
+public interface IFlashcardContentGenerator
+{
+    Task<IReadOnlyList<GeneratedFlashcard>> GenerateAsync(Guid documentId, Guid sectionId, int count, CancellationToken ct = default);
+}
+
 public interface ISummaryService
 {
     Task<SummaryDto> CreateSummaryAsync(Guid userId, Guid documentId, Guid sectionId, SummaryLength length, CancellationToken ct = default);

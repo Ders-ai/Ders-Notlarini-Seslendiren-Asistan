@@ -16,6 +16,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\SesliAsistan.Business\SesliAsistan.Business.csproj" />
+    <ProjectReference Include="..\..\src\SesliAsistan.API\SesliAsistan.API.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
