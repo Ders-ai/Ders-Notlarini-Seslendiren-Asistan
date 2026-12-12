@@ -2,17 +2,18 @@
 
 C# / .NET 9 Web API, N-Tier (katmanlı) mimari, PostgreSQL 16, Redis, SignalR.
 
-Tasarım belgeleri (gereksinim analizi, mimari ve ER diyagramları) [`docs/`](docs/README.md) klasöründedir.
+Tasarım belgeleri (gereksinim analizi, mimari ve ER diyagramları) ve final teknik raporu [`docs/`](docs/README.md)
+klasöründedir: [Final raporu](docs/05-final-raporu.md).
 
 ## Katmanlar
 
 | Proje | Sorumluluk |
 |---|---|
-| `SesliAsistan.Entities` | Varlık (entity) sınıfları ve enum'lar (22 tablo) — hiçbir katmana bağımlı değil |
+| `SesliAsistan.Entities` | Varlık (entity) sınıfları ve enum'lar (23 tablo) — hiçbir katmana bağımlı değil |
 | `SesliAsistan.DataAccess` | EF Core `AppDbContext`, Fluent API konfigürasyonları, repository'ler, Unit of Work |
 | `SesliAsistan.Business` | İş kuralları, DTO'lar, doğrulama (FluentValidation), JWT/BCrypt, metin çıkarma (PdfPig, OpenXML), NLP (TextRank, KeyTermExtractor), TTS ve GenAI |
 | `SesliAsistan.API` | Controller'lar (67 uç nokta), SignalR hub (`/hubs/notifications`), arka plan işleyicileri (belge işleme, test üretimi, ses parçaları, telefon bildirimleri, günlük tekrar hatırlatması), kimlik doğrulama, RBAC, kullanıcı/IP bazlı istek sınırı, yanıt sıkıştırma, Swagger |
-| `SesliAsistan.Tests` | xUnit birim testleri (212 senaryo) |
+| `SesliAsistan.Tests` | xUnit birim testleri (222 senaryo) |
 
 Bağımlılık yönü: `API → Business → DataAccess → Entities`
 
@@ -39,7 +40,7 @@ docker compose up -d                       # PostgreSQL + Redis
 dotnet tool install --global dotnet-ef     # bir kez
 dotnet ef database update -p src/SesliAsistan.DataAccess -s src/SesliAsistan.API
 dotnet run --project src/SesliAsistan.API  # Swagger: https://localhost:7180/swagger
-dotnet test                                # 212 birim testi çalıştırır
+dotnet test                                # 222 birim testi çalıştırır
 ```
 
 Migration'lar depoda hazırdır; yeni migration oluşturmaya gerek yoktur. Geliştirme ortamında (`Development`)
@@ -57,6 +58,26 @@ Telefon bildirimleri Expo'nun ücretsiz push servisiyle gönderilir (`ExpoPush` 
 `ExpoPush:Enabled=false` gönderimi kapatır.
 
 Yük testi (k6, 100 eşzamanlı kullanıcı): `k6 run -e BASE_URL=http://localhost:5180 tests/load/k6-yuk-testi.js`
+
+### Yapılandırma ve ortam değişkenleri
+
+Gizli değerler dosyaya yazılmaz; geliştirmede `dotnet user-secrets set "<anahtar>" "<değer>"`, sunucuda ortam
+değişkeni (`:` yerine `__`, ör. `Groq__ApiKey`) ile verilir.
+
+| Anahtar | Gerekli | Açıklama |
+|---|---|---|
+| `ConnectionStrings:Postgres` | Evet | PostgreSQL bağlantısı |
+| `ConnectionStrings:Redis` | Hayır | Boşsa bellek içi önbellek |
+| `Jwt:Secret` | Evet | En az 32 karakter; ses bağlantılarının imzası da bundan türetilir |
+| `Tts:AzureApiKey`, `Tts:AzureRegion` | Hayır | Boşsa sahte ses (geliştirme) ya da Piper |
+| `Groq:ApiKey` | Hayır | Boşsa test soruları ve kartlar kural tabanlı üretilir; model `Groq:Model` |
+| `ExpoPush:AccessToken` | Hayır | Expo "push security" açıksa |
+| `ReviewReminder:Enabled`, `ReviewReminder:HourUtc` | Hayır | Günlük tekrar hatırlatması (varsayılan açık, 16 UTC) |
+| `Piper:Enabled`, `Ollama:Enabled` | Hayır | Yerel yedek sağlayıcılar (varsayılan kapalı) |
+| `Kota:*` | Hayır | Azure karakter ve Groq istek kotası sınırları |
+
+Speech SDK (cümle zamanlaması) Linux sunucuda `libssl3` ve `libasound2` paketlerini ister; yoksa zamanlama ses
+süresinden tahmin edilir.
 
 Üretim ortamında `Jwt:Secret` değeri **asla** dosyaya yazılmamalı; ortam değişkeni
 (`Jwt__Secret`) veya `dotnet user-secrets` ile verilmelidir.

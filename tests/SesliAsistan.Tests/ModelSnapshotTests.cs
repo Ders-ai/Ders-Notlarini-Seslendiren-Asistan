@@ -16,6 +16,18 @@ public class ModelSnapshotTests
             .Options);
 
     [Fact]
+    public void TabloSayisi_VeritabaniBelgesiyleAyni()
+    {
+        using var db = CreateNpgsqlContext();
+        var tablolar = db.Model.GetEntityTypes().Select(e => e.GetTableName()).Where(t => t is not null).Distinct().Count();
+
+        var belge = File.ReadAllText(Path.Combine(
+            Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(YapayZekaEntegrasyonTests.AyarDosyasi())))!,
+            "docs", "04-veritabani.md"));
+        belge.Should().Contain($"**{tablolar} tablo**", "docs/04-veritabani.md'deki tablo sayısı modelle aynı olmalı");
+    }
+
+    [Fact]
     public void ModelSnapshot_KodModeliyleBirebirAyni_BekleyenDegisiklikYok()
     {
         using var db = CreateNpgsqlContext();
