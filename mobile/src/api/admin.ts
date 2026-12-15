@@ -6,8 +6,8 @@ import { socialApi, type SharedContentType } from './social';
 
 /**
  * FG-8 Yönetim paneli (AdminController, yalnızca "AdminOnly" politikası).
- * Backend'de olanlar: GET admin/stats, GET admin/reports, PUT admin/reports/{id}, PUT admin/users/{id}/status.
- * Backend'de henüz olmayanlar mock'ta: kullanıcı listesi, denetim kaydı listesi, dış servis kotaları.
+ * GET admin/stats, GET admin/reports, PUT admin/reports/{id}, GET admin/users, GET admin/users/{id},
+ * PUT admin/users/{id}/status, GET admin/audit. Dış servis kotaları (TTS, Groq) yalnızca örnek veride var.
  * ReportStatus: 0 Open, 1 UnderReview, 2 Reviewed, 3 ContentRemoved, 4 Dismissed.
  */
 export const ReportStatus = { Open: 0, UnderReview: 1, Reviewed: 2, ContentRemoved: 3, Dismissed: 4 } as const;
@@ -53,8 +53,8 @@ export type ReportGroup = {
   reportIds: string[];
   priorViolations: number;
 };
-export type AdminUser = { id: string; fullName: string; role: 'Student' | 'Admin'; suspended: boolean; suspendedUntil?: string | null; reports: number; documents: number; shares: number; removedContents: number; createdAt: string; note?: string };
-export type AuditEntry = { id: string; action: 1 | 2 | 3 | 4; title: string; detail: string; admin: string; createdAt: string; reason?: string };
+export type AdminUser = { id: string; fullName: string; email?: string; role: 'Student' | 'Admin'; suspended: boolean; suspendedUntil?: string | null; reports: number; documents: number; shares: number; removedContents: number; createdAt: string; note?: string };
+export type AuditEntry = { id: string; action: 1 | 2 | 3 | 4; title: string; detail: string; admin: string; createdAt: string; reason?: string | null };
 export type AdminTab = 'open' | 'review' | 'closed';
 
 /** Bir içerik bu kadar şikâyet alınca karar beklemeden otomatik gizlenir. */
@@ -192,8 +192,25 @@ const mock = {
   },
 };
 
+/** Backend AdminUserDto: role metin döner ("Student" / "Admin"); eski sürümlerin sayı biçimi de kabul edilir. */
+type AdminUserDto = Omit<AdminUser, 'role' | 'note'> & { role: number | 'Student' | 'Admin'; lastLoginAt?: string | null };
+type Paged<T> = { items: T[]; page: number; pageSize: number; totalCount: number };
+const toUser = (u: AdminUserDto): AdminUser => ({ ...u, role: u.role === 2 || u.role === 'Admin' ? 'Admin' : 'Student' });
+
 const real = {
   ...mock,
+  // Liste sayfalı gelir; panel tüm kullanıcıları sayfa sayfa toplar (en fazla 500).
+  async users(): Promise<AdminUser[]> {
+    const out: AdminUser[] = [];
+    for (let page = 1; page <= 5; page++) {
+      const { data } = await api.get<Paged<AdminUserDto>>('/admin/users', { params: { page, pageSize: 100 } });
+      out.push(...data.items.map(toUser));
+      if (out.length >= data.totalCount || data.items.length === 0) break;
+    }
+    return out;
+  },
+  user: async (id: string) => toUser((await api.get<AdminUserDto>(`/admin/users/${id}`)).data),
+  audit: async () => (await api.get<AuditEntry[]>('/admin/audit', { params: { limit: 200 } })).data,
   stats: async () => (await api.get<AdminStatsDto>('/admin/stats')).data,
   reports: async () => (await api.get<ContentReportDto[]>('/admin/reports')).data,
   startReview: async (g: ReportGroup) => {

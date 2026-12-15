@@ -1,42 +1,73 @@
-import { IconShare, IconAlertCircle, IconCheck, IconPencil, IconRefresh, IconVolume, IconX } from '@tabler/icons-react-native';
+import { IconAlertCircle, IconCheck, IconPencil, IconRefresh, IconShare, IconTrash, IconVolume, IconX } from '@tabler/icons-react-native';
+import { useQueryClient } from '@tanstack/react-query';
 import * as Speech from 'expo-speech';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { interpolate, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { studyApi, useDeck, type FlashcardDto } from '@/api/study';
+import { studyApi, useDeck, useDeckStats, useDue, type FlashcardDto } from '@/api/study';
 import { Button, IconButton, ProgressBar, Text } from '@/components/ui';
+import { dueLabel } from '@/features/study/DecksTab';
 import { ShareSheet, type ShareTarget } from '@/features/social/ShareSheet';
 import { usePlayerStore } from '@/store/player';
 import { fonts, palette, radius, spacing, useTheme } from '@/theme';
 
-/** 4.2 Bilgi kartı ön yüz · 4.3 arka yüz. "Tekrar et" işaretlenen kart destenin sonuna eklenir. */
+type StudyCard = FlashcardDto & { deckId: string };
+type Mode = 'review' | 'free';
+
+/**
+ * 4.2 Bilgi kartı ön yüz · 4.3 arka yüz · Leitner aralıklı tekrar.
+ * "review": yalnızca tekrar zamanı gelen kartlar; her cevap POST reviews/{cardId} ile kaydedilir
+ * (Biliyorum → bir üst kutu, Tekrar et → 1. kutu). "free": destenin tamamı, kutular değişmez.
+ * id = "tekrar" ise tüm destelerdeki bugünün kartları çalışılır.
+ */
 export default function DeckScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const all = id === 'tekrar';
   const { colors } = useTheme();
-  const deck = useDeck(id);
+  const qc = useQueryClient();
+  const deck = useDeck(all ? '' : id);
+  const due = useDue(all ? undefined : id);
+  const stats = useDeckStats(all ? '' : id);
   const rate = usePlayerStore((s) => s.rate);
-  const [queue, setQueue] = useState<FlashcardDto[]>([]);
+  const [mode, setMode] = useState<Mode>('review');
+  const [queue, setQueue] = useState<StudyCard[] | null>(null);
   const [pos, setPos] = useState(0);
   const [done, setDone] = useState(false);
   const [share, setShare] = useState<ShareTarget | null>(null);
+  const result = useRef({ up: 0, reset: 0, seen: new Set<string>() });
   const flip = useSharedValue(0);
   const [back, setBack] = useState(false);
 
+  // Oturumun kartları bir kez kurulur; cevaplar sunucuya gidince "due" listesi değişse de sıra bozulmaz.
   useEffect(() => {
-    if (deck.data && queue.length === 0) setQueue(deck.data.cards);
-  }, [deck.data, queue.length]);
-  // Kart düzenlenip geri dönülünce güncel halini göster.
+    if (queue) return;
+    if (mode === 'review' && due.data) {
+      setQueue(due.data.map((c) => ({ id: c.cardId, deckId: c.deckId, front: c.front, back: c.back, orderIndex: 0 })));
+    } else if (mode === 'free' && deck.data) {
+      setQueue(deck.data.cards.map((c) => ({ ...c, deckId: id })));
+    }
+  }, [queue, mode, due.data, deck.data, id]);
+  // Kart düzenlenip ya da silinip geri dönülünce güncel halini göster.
   useEffect(() => {
     if (!deck.data) return;
-    setQueue((q) => q.map((c) => deck.data!.cards.find((x) => x.id === c.id) ?? c));
-  }, [deck.data]);
+    const cards = deck.data.cards;
+    setQueue((q) => q?.flatMap((c) => (c.deckId !== id ? [c] : cards.filter((x) => x.id === c.id).map((x) => ({ ...c, ...x })))) ?? q);
+  }, [deck.data, id]);
   useEffect(() => () => void Speech.stop(), []);
 
-  const card = queue[pos];
-  const total = useMemo(() => deck.data?.cards.length ?? 0, [deck.data]);
+  const card = queue?.[pos];
+  const needsReview = card?.needsReview ?? deck.data?.cards.find((c) => c.id === card?.id)?.needsReview;
+  const title = all ? 'Bugünün tekrarı' : (deck.data?.title ?? '');
+  const unique = useMemo(() => new Set(queue?.map((c) => c.id)).size, [queue]);
+
+  const refreshAll = () => {
+    qc.invalidateQueries({ queryKey: ['due'] });
+    qc.invalidateQueries({ queryKey: ['deckStats'] });
+    qc.invalidateQueries({ queryKey: ['decks'] });
+  };
 
   const turn = () => {
     const to = back ? 0 : 1;
@@ -48,15 +79,49 @@ export default function DeckScreen() {
     setBack(false);
     Speech.stop();
   };
+  const start = (m: Mode) => {
+    result.current = { up: 0, reset: 0, seen: new Set() };
+    setMode(m);
+    setQueue(null);
+    setPos(0);
+    setDone(false);
+    reset();
+    if (m === 'review') void due.refetch();
+  };
   const next = (again: boolean) => {
-    if (!card) return;
-    if (!again) studyApi.markKnown(id, card.id);
+    if (!card || !queue) return;
+    // Aynı oturumda tekrar gösterilen kart için yalnızca ilk cevap kutuyu değiştirir.
+    if (mode === 'review' && !result.current.seen.has(card.id)) {
+      result.current.seen.add(card.id);
+      if (again) result.current.reset++;
+      else result.current.up++;
+      studyApi.review(card.id, !again).catch(() => undefined);
+    }
     const q = again ? [...queue, card] : queue;
     setQueue(q);
     reset();
-    if (pos + 1 >= q.length) setDone(true);
-    else setPos(pos + 1);
+    if (pos + 1 >= q.length) {
+      setDone(true);
+      refreshAll();
+    } else setPos(pos + 1);
   };
+  const removeDeck = () =>
+    Alert.alert('Desteyi sil', `“${title}” ve tüm kartları silinecek. Bu işlem geri alınamaz.`, [
+      { text: 'Vazgeç', style: 'cancel' },
+      {
+        text: 'Sil',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await studyApi.deleteDeck(id);
+            refreshAll();
+            router.back();
+          } catch (e) {
+            Alert.alert('Deste silinemedi', e instanceof Error ? e.message : '');
+          }
+        },
+      },
+    ]);
 
   const frontStyle = useAnimatedStyle(() => ({ transform: [{ perspective: 1000 }, { rotateY: `${interpolate(flip.value, [0, 1], [0, 180])}deg` }], opacity: flip.value < 0.5 ? 1 : 0 }));
   const backStyle = useAnimatedStyle(() => ({ transform: [{ perspective: 1000 }, { rotateY: `${interpolate(flip.value, [0, 1], [180, 360])}deg` }], opacity: flip.value >= 0.5 ? 1 : 0 }));
@@ -66,7 +131,7 @@ export default function DeckScreen() {
     if (t) Speech.speak(t, { language: 'tr-TR', rate });
   };
 
-  if (!deck.data || !card) {
+  if (!queue) {
     return (
       <SafeAreaView style={[styles.root, { backgroundColor: colors.background }]}>
         <ActivityIndicator color={palette.nar} style={{ marginTop: 80 }} />
@@ -74,17 +139,42 @@ export default function DeckScreen() {
     );
   }
 
-  if (done) {
+  // Tekrar zamanı gelen kart yoksa ya da oturum bittiyse.
+  if (done || !card) {
+    const r = result.current;
+    const empty = !done;
+    const nextLabel = dueLabel(stats.data?.nextDueAt);
     return (
       <SafeAreaView style={[styles.root, styles.doneWrap, { backgroundColor: colors.background }]}>
         <Text variant="h1" align="center">
-          Deste bitti 🎉
+          {empty ? 'Bugünlük bu kadar' : mode === 'review' ? 'Tekrar bitti 🎉' : 'Deste bitti 🎉'}
         </Text>
         <Text tone="secondary" align="center">
-          {total} kartın hepsini gözden geçirdin.
+          {empty
+            ? all
+              ? 'Bugün tekrar zamanı gelen kart yok.'
+              : `Bu destede bugün tekrar edilecek kart yok.${nextLabel ? ` Sonraki tekrar ${nextLabel}.` : ''}`
+            : mode === 'review'
+              ? `${r.up} kart bir üst kutuya geçti${r.reset ? `, ${r.reset} kart yeniden 1. kutuda` : ''}. Bildiğin kartlar daha seyrek, zorlandıkların daha sık karşına çıkacak.`
+              : `${unique} kartın hepsini gözden geçirdin.`}
         </Text>
-        <Button title="Baştan çalış" onPress={() => (setQueue(deck.data!.cards), setPos(0), setDone(false))} style={{ alignSelf: 'stretch' }} />
+        {!all && stats.data ? (
+          <View style={[styles.boxes, { borderColor: colors.border }]}>
+            {stats.data.boxCounts.map((n, i) => (
+              <View key={i} style={styles.box}>
+                <Text variant="h3">{n}</Text>
+                <Text variant="caption" tone="secondary">
+                  {i + 1}. kutu
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+        {!all ? <Button title="Tüm kartları çalış" variant={empty ? 'primary' : 'secondary'} onPress={() => start('free')} style={{ alignSelf: 'stretch' }} /> : null}
         <Button title="Kapat" variant="ghost" onPress={() => router.back()} style={{ alignSelf: 'stretch' }} />
+        {!all ? (
+          <Button title="Desteyi sil" variant="ghost" icon={<IconTrash size={18} color={palette.nar} />} onPress={removeDeck} style={{ alignSelf: 'stretch' }} />
+        ) : null}
       </SafeAreaView>
     );
   }
@@ -110,7 +200,7 @@ export default function DeckScreen() {
               {card.back || 'Bu kartın tanımı metinden bulunamadı.'}
             </Text>
             <Text variant="caption" tone="secondary">
-              Kaynak: {deck.data!.title}
+              Kaynak: {all ? (due.data?.find((c) => c.cardId === card.id)?.deckTitle ?? '') : title}
             </Text>
           </>
         )}
@@ -122,8 +212,8 @@ export default function DeckScreen() {
             Çevirmek için dokun
           </Text>
         </View>
-      ) : card.needsReview ? (
-        <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/kart-duzenle', params: { deckId: id, cardId: card.id } })} style={[styles.review, { backgroundColor: colors.border }]}>
+      ) : needsReview ? (
+        <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/kart-duzenle', params: { deckId: card.deckId, cardId: card.id } })} style={[styles.review, { backgroundColor: colors.border }]}>
           <IconAlertCircle size={16} color={colors.text} />
           <Text variant="caption" style={{ flex: 1 }}>
             Düzenlemeniz önerilir
@@ -144,16 +234,18 @@ export default function DeckScreen() {
         </IconButton>
         <View style={{ flex: 1 }}>
           <Text variant="label" align="center" numberOfLines={1}>
-            {deck.data.title}
+            {title}
           </Text>
           <Text variant="caption" tone="secondary" align="center">
-            Kart {Math.min(pos + 1, queue.length)} / {queue.length}
+            {mode === 'review' ? 'Tekrar · ' : ''}Kart {Math.min(pos + 1, queue.length)} / {queue.length}
           </Text>
         </View>
-        <IconButton label="Desteyi paylaş" onPress={() => setShare({ type: 2, id, title: deck.data!.title, meta: `Bilgi kartı destesi · ${deck.data!.cards.length} kart` })}>
-          <IconShare size={20} strokeWidth={1.75} color={colors.text} />
-        </IconButton>
-        <IconButton label="Kartı düzenle" onPress={() => router.push({ pathname: '/kart-duzenle', params: { deckId: id, cardId: card.id } })}>
+        {!all && deck.data ? (
+          <IconButton label="Desteyi paylaş" onPress={() => setShare({ type: 2, id, title, meta: `Bilgi kartı destesi · ${deck.data!.cards.length} kart` })}>
+            <IconShare size={20} strokeWidth={1.75} color={colors.text} />
+          </IconButton>
+        ) : null}
+        <IconButton label="Kartı düzenle" onPress={() => router.push({ pathname: '/kart-duzenle', params: { deckId: card.deckId, cardId: card.id } })}>
           <IconPencil size={20} strokeWidth={1.75} color={colors.text} />
         </IconButton>
       </View>
@@ -189,4 +281,6 @@ const styles = StyleSheet.create({
   review: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md, borderRadius: radius.input },
   actions: { flexDirection: 'row', gap: spacing.md, paddingHorizontal: spacing.xl, paddingBottom: spacing.xl },
   doneWrap: { justifyContent: 'center', padding: spacing.xl, gap: spacing.lg },
+  boxes: { flexDirection: 'row', borderWidth: 1, borderRadius: radius.card, paddingVertical: spacing.md },
+  box: { flex: 1, alignItems: 'center', gap: 2 },
 });

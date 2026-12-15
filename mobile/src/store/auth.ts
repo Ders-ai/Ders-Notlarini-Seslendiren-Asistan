@@ -5,6 +5,7 @@ import { Alert } from 'react-native';
 import { ApiError, authApi } from '@/api/auth';
 import { setSessionHandlers } from '@/api/client';
 import { tokenStorage } from '@/api/tokenStorage';
+import { takeDeviceToken } from '@/lib/notifications';
 import type { AuthResponse, UserDto } from '@/types/api';
 
 type Status = 'loading' | 'signedOut' | 'signedIn';
@@ -80,8 +81,9 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   async signOut() {
     const refresh = await tokenStorage.getRefreshToken();
+    const device = await takeDeviceToken();
     try {
-      if (refresh) await authApi.logout(refresh);
+      if (refresh) await authApi.logout(refresh, device);
     } catch {
       // Sunucuya ulaşılamasa da cihazdaki oturum kapatılır.
     }

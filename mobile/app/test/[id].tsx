@@ -7,7 +7,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'reac
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
-import { DAILY_QUIZ_LIMIT, studyApi, useQuiz, useQuizHistory, type QuizAttemptResultDto, type QuizDetailDto } from '@/api/study';
+import { studyApi, useQuiz, useQuizQuota, useQuizHistory, type QuizAttemptResultDto, type QuizDetailDto } from '@/api/study';
 import { VoiceCloud } from '@/components/brand/VoiceCloud';
 import { Button, Card, IconButton, Text } from '@/components/ui';
 import { ShareSheet, type ShareTarget } from '@/features/social/ShareSheet';
@@ -69,6 +69,7 @@ function Header({ title, sub, right }: { title: string; sub?: string; right?: Re
 
 /** 4.5 · Test kaydı Pending olarak oluşturulur, durum birkaç saniyede bir sorgulanır. Günlük sınır 10 test. */
 function Preparing({ title }: { title: string }) {
+  const quota = useQuizQuota();
   const { colors } = useTheme();
   const steps = [
     { t: 'Bölüm metni okundu', s: 'done' },
@@ -106,9 +107,11 @@ function Preparing({ title }: { title: string }) {
             </View>
           ))}
         </Card>
-        <Text variant="caption" tone="secondary">
-          Bugün {studyApi.quotaUsed()} / {DAILY_QUIZ_LIMIT} test hakkı kullanıldı
-        </Text>
+        {quota.data ? (
+          <Text variant="caption" tone="secondary">
+            Bugün {quota.data.used} / {quota.data.limit} test hakkı kullanıldı
+          </Text>
+        ) : null}
         <Button title="Arka planda devam et" variant="secondary" onPress={() => router.back()} style={{ alignSelf: 'stretch' }} />
       </ScrollView>
     </>

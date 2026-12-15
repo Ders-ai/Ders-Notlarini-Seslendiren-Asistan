@@ -1,18 +1,31 @@
 import { useQuery } from '@tanstack/react-query';
+import * as SecureStore from 'expo-secure-store';
 
 import { offlineStore, type OfflineManifest } from '@/lib/offline';
 import { usePlayerStore } from '@/store/player';
+import type { NotificationPrefs } from '@/store/settings';
 import type { UserDto } from '@/types/api';
 import { api } from './client';
 import { apiConfig } from './config';
 import type { PrivacyLevel, SharedContentType } from './social';
 
 /**
- * FG-1 Profil (UsersController: GET/PUT /users/me, PUT /users/me/password, DELETE /users/me) ve
- * "Paylaşımlarım" (PUT /shares/{id}). Üniversite, profil istatistikleri ve paylaşımlarım listesi
- * backend'de henüz yok; mock'ta tutulur.
+ * FG-1 Profil (UsersController: GET/PUT /users/me, PUT /users/me/password, DELETE /users/me,
+ * GET /users/me/stats, GET /users/me/shares) ve paylaşımlar (PUT/DELETE /shares/{id}).
+ * Üniversite alanı backend'de yok; cihazda saklanır.
  */
-export type MyShare = { shareId: string; contentType: SharedContentType; title: string; privacy: PrivacyLevel; groupName?: string; createdAt: string };
+export type MyShare = {
+  shareId: string;
+  contentType: SharedContentType;
+  contentId?: string;
+  title: string;
+  privacy: PrivacyLevel;
+  groupId?: string | null;
+  groupName?: string | null;
+  underReview?: boolean;
+  removed?: boolean;
+  createdAt: string;
+};
 export type ProfileStats = { shares: number; friends: number; groups: number };
 export type ProfileExtra = { university: string };
 export type DownloadItem = { id: string; title: string; subject: string; minutes: number; sizeMb: number; progress?: number };
@@ -89,16 +102,31 @@ const mock = {
   },
 };
 
+const EXTRA_KEY = 'dersai.profileExtra';
+let lastShares: MyShare[] = [];
+
 const real = {
   ...mock,
+  stats: async () => (await api.get<ProfileStats>('/users/me/stats')).data,
+  async extra(): Promise<ProfileExtra> {
+    const raw = await SecureStore.getItemAsync(EXTRA_KEY);
+    return raw ? (JSON.parse(raw) as ProfileExtra) : { university: '' };
+  },
+  myShares: async () => (lastShares = (await api.get<MyShare[]>('/users/me/shares')).data),
+  unshare: async (shareId: string) => void (await api.delete(`/shares/${shareId}`)),
   updateProfile: async (user: UserDto, fullName: string, university: string) => {
     extra = { university: university.trim() };
+    await SecureStore.setItemAsync(EXTRA_KEY, JSON.stringify(extra));
     return (await api.put<UserDto>('/users/me', { fullName: fullName.trim(), preferredVoice: user.preferredVoice, playbackSpeed: user.playbackSpeed })).data;
   },
   changePassword: async (currentPassword: string, newPassword: string) => void (await api.put('/users/me/password', { currentPassword, newPassword })),
   // Backend şu an şifre istemiyor; şifre doğrulaması eklendiğinde gövdeye eklenecek.
   deleteAccount: async (_password: string) => void (await api.delete('/users/me')),
-  updateShare: async (shareId: string, privacy: PrivacyLevel) => void (await api.put(`/shares/${shareId}`, { privacy, groupId: null })),
+  // Grup paylaşımında grup korunur; diğer gizlilik düzeylerinde grup bilgisi gönderilmez.
+  updateShare: async (shareId: string, privacy: PrivacyLevel) => {
+    const groupId = privacy === 2 ? (lastShares.find((s) => s.shareId === shareId)?.groupId ?? null) : null;
+    await api.put(`/shares/${shareId}`, { privacy, groupId });
+  },
 
   // ---- Çevrimdışı dinleme: gerçek dosyalar (expo-file-system), indirme paketi sunucudan.
   async downloads(): Promise<DownloadItem[]> {
@@ -106,19 +134,35 @@ const real = {
     const busy = [...inProgress.values()].filter((d) => !done.some((x) => x.id === d.id));
     return [...done, ...busy];
   },
+  /**
+   * GET .../audio/download: paket hazırsa 200 + manifest; parçalar hâlâ üretiliyorsa 202 + { readyParts, totalParts }
+   * ve Retry-After başlığı döner. Liste satırı hemen görünür; üretim ilerlemesi ilk %30, dosya indirme kalan %70'tir.
+   */
   async addDownload({ docId, sectionId, title, subject }: { docId: string; sectionId: string; title: string; subject: string }) {
     if (inProgress.has(sectionId) || (await offlineStore.list()).some((e) => e.sectionId === sectionId)) throw new Error('Bu bölüm zaten indirildi.');
     const voice = usePlayerStore.getState().voiceId;
-    const { data: manifest } = await api.get<OfflineManifest>(`/documents/${docId}/sections/${sectionId}/audio/download`, { params: { voice } });
-    const toAbs = (u: string) => (/^https?:/.test(u) ? u : `${apiConfig.baseUrl}${u.startsWith('/') ? '' : '/'}${u}`);
-    manifest.parts = manifest.parts.map((p) => ({ ...p, url: toAbs(p.url) }));
-    inProgress.set(sectionId, { id: sectionId, title, subject, minutes: manifest.minutes, sizeMb: Math.round(manifest.sizeMb), progress: 0 });
-    // İndirme arka planda sürer; liste ilerlemeyi 1,5 sn'de bir yeniler.
-    void offlineStore
-      .download({ docId, sectionId, title, subject }, manifest, (p) => {
-        const cur = inProgress.get(sectionId);
-        if (cur) inProgress.set(sectionId, { ...cur, progress: p });
-      })
+    const set = (patch: Partial<DownloadItem>) => {
+      const cur = inProgress.get(sectionId);
+      if (cur) inProgress.set(sectionId, { ...cur, ...patch });
+    };
+    inProgress.set(sectionId, { id: sectionId, title, subject, minutes: 0, sizeMb: 0, progress: 0 });
+    void (async () => {
+      let manifest: OfflineManifest | null = null;
+      for (let attempt = 0; attempt < DOWNLOAD_MAX_TRIES && !manifest; attempt++) {
+        const res = await api.get<OfflineManifest | OfflinePending>(`/documents/${docId}/sections/${sectionId}/audio/download`, { params: { voice }, timeout: 40_000 });
+        if (res.status === 202) {
+          const p = res.data as OfflinePending;
+          set({ progress: p.totalParts ? (0.3 * p.readyParts) / p.totalParts : 0 });
+          const after = Number(res.headers['retry-after']);
+          await new Promise((r) => setTimeout(r, (Number.isFinite(after) && after > 0 ? after : 3) * 1000));
+        } else manifest = res.data as OfflineManifest;
+      }
+      if (!manifest) throw new Error('Ses dosyaları hazırlanamadı, biraz sonra yeniden dene.');
+      const toAbs = (u: string) => (/^https?:/.test(u) ? u : `${apiConfig.baseUrl}${u.startsWith('/') ? '' : '/'}${u}`);
+      manifest.parts = manifest.parts.map((p) => ({ ...p, url: toAbs(p.url) }));
+      set({ minutes: manifest.minutes, sizeMb: Math.round(manifest.sizeMb), progress: 0.3 });
+      await offlineStore.download({ docId, sectionId, title, subject }, manifest, (p) => set({ progress: 0.3 + 0.7 * p }));
+    })()
       .catch((e) => (lastDownloadError = e instanceof Error ? e.message : 'İndirme başarısız.'))
       .finally(() => inProgress.delete(sectionId));
   },
@@ -126,6 +170,9 @@ const real = {
   removeAllDownloads: async () => offlineStore.removeAll(),
 };
 
+type OfflinePending = { status: string; readyParts: number; totalParts: number; message: string };
+/** 202 yanıtında en fazla bu kadar tekrar sorulur (sunucu her istekte ~25 sn bekler). */
+const DOWNLOAD_MAX_TRIES = 12;
 const inProgress = new Map<string, DownloadItem>();
 let lastDownloadError: string | null = null;
 /** Arka planda biten indirmenin hatası (ekran bir kez gösterir). */
@@ -136,6 +183,39 @@ export const takeDownloadError = () => {
 };
 
 export const usersApi = apiConfig.useMock ? mock : real;
+
+// ------------------------------------------------------------------ telefon bildirimi tercihleri
+/** Backend NotificationSettingsDto. Arkadaşlık isteği ve kabulü aynı ayara (friendRequests) bağlıdır. */
+type NotificationSettingsDto = { friendRequests: boolean; groupShares: boolean; quizReady: boolean; reportResults: boolean; reviewReminders: boolean };
+const fromDto = (d: NotificationSettingsDto): NotificationPrefs => ({
+  friendRequests: d.friendRequests,
+  groupShares: d.groupShares,
+  quizReady: d.quizReady,
+  reportResults: d.reportResults,
+  reviewReminder: d.reviewReminders,
+});
+const toDto = (p: NotificationPrefs): NotificationSettingsDto => ({
+  friendRequests: p.friendRequests,
+  groupShares: p.groupShares,
+  quizReady: p.quizReady,
+  reportResults: p.reportResults,
+  reviewReminders: p.reviewReminder,
+});
+
+/** GET/PUT users/me/notification-settings. Örnek veri modunda tercihler yalnızca cihazda tutulur. */
+export const notificationSettingsApi = {
+  async get(): Promise<NotificationPrefs | null> {
+    if (apiConfig.useMock) return null;
+    return fromDto((await api.get<NotificationSettingsDto>('/users/me/notification-settings')).data);
+  },
+  async save(prefs: NotificationPrefs): Promise<NotificationPrefs> {
+    if (apiConfig.useMock) {
+      await wait(200);
+      return prefs;
+    }
+    return fromDto((await api.put<NotificationSettingsDto>('/users/me/notification-settings', toDto(prefs))).data);
+  },
+};
 
 export const useProfileStats = () => useQuery({ queryKey: ['profileStats'], queryFn: usersApi.stats });
 export const useProfileExtra = () => useQuery({ queryKey: ['profileExtra'], queryFn: usersApi.extra });

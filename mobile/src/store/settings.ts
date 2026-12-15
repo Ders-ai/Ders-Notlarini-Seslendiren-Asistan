@@ -4,7 +4,6 @@ import { create } from 'zustand';
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type NotificationPrefs = {
   friendRequests: boolean;
-  requestAccepted: boolean;
   groupShares: boolean;
   quizReady: boolean;
   reviewReminder: boolean;
@@ -30,6 +29,7 @@ type SettingsState = Persisted & {
   setDefaultPrivacy: (v: number) => void;
   setWifiOnly: (v: boolean) => void;
   setNotification: (key: keyof NotificationPrefs, v: boolean) => void;
+  setNotifications: (prefs: NotificationPrefs) => void;
 };
 
 const KEY = 'dersai.settings';
@@ -38,7 +38,7 @@ const defaults: Persisted = {
   fontScale: 1,
   defaultPrivacy: 1,
   wifiOnly: true,
-  notifications: { friendRequests: true, requestAccepted: true, groupShares: false, quizReady: true, reviewReminder: true, reportResults: true },
+  notifications: { friendRequests: true, groupShares: false, quizReady: true, reviewReminder: true, reportResults: true },
 };
 
 /** Cihaza özel tercihler. SecureStore'da saklanır, uygulama açılınca yüklenir. */
@@ -65,5 +65,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
     setDefaultPrivacy: (defaultPrivacy) => save({ defaultPrivacy }),
     setWifiOnly: (wifiOnly) => save({ wifiOnly }),
     setNotification: (key, v) => save({ notifications: { ...get().notifications, [key]: v } }),
+    setNotifications: (prefs) => save({ notifications: prefs }),
   };
 });

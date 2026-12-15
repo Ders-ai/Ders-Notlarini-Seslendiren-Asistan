@@ -140,6 +140,11 @@ export default function ProfileScreen() {
                     {s.contentType === 1 ? 'Özet' : s.contentType === 2 ? 'Deste' : 'Test'} · {s.privacy === 2 && s.groupName ? s.groupName : PRIVACY_LABEL[s.privacy]}
                   </Text>
                 </View>
+                {s.removed || s.underReview ? (
+                  <Text variant="caption" tone={s.removed ? 'accent' : 'secondary'}>
+                    {s.removed ? 'Yönetici tarafından kaldırıldı' : 'Şikâyet nedeniyle incelemede'}
+                  </Text>
+                ) : null}
               </View>
               <Pressable accessibilityRole="button" accessibilityLabel={`${s.title} paylaşım ayarları`} hitSlop={10} onPress={() => setEdit(s)} style={styles.more}>
                 <IconDots size={20} color={colors.textSecondary} />

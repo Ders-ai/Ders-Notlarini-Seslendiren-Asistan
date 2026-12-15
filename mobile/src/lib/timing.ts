@@ -61,3 +61,23 @@ export function sentenceAt(starts: number[], posMs: number): number {
 export function partAt(partOffsets: number[], posMs: number): number {
   return Math.max(0, sentenceAt(partOffsets, posMs));
 }
+
+/** Cümleleri parçalara karakter sayısına göre dağıtır (her parça kendi cümlelerini okur). */
+export function splitByParts(sentences: string[], charCounts: number[]): string[][] {
+  const out: string[][] = charCounts.map(() => []);
+  const total = charCounts.reduce((a, b) => a + b, 0) || 1;
+  const textTotal = sentences.reduce((a, x) => a + x.length + 1, 0) || 1;
+  let acc = 0;
+  let part = 0;
+  let limit = (charCounts[0] / total) * textTotal;
+  for (const sen of sentences) {
+    const mid = acc + sen.length / 2;
+    while (part < charCounts.length - 1 && mid > limit) {
+      part++;
+      limit += (charCounts[part] / total) * textTotal;
+    }
+    out[part].push(sen);
+    acc += sen.length + 1;
+  }
+  return out;
+}

@@ -110,7 +110,7 @@ export default function DownloadsScreen() {
                 </>
               ) : (
                 <Text variant="caption" tone="secondary">
-                  {d.subject} · {d.minutes} dk · {d.sizeMb} MB
+                  {d.subject} · {d.progress != null && !d.sizeMb ? 'ses hazırlanıyor…' : `${d.minutes} dk · ${d.sizeMb} MB`}
                 </Text>
               )}
             </View>
