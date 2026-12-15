@@ -8,6 +8,7 @@ import { mockSectionText } from './mockContent';
 /**
  * FG-6 Bilgi kartları ve testler. Tipler backend'deki LearningDtos.cs (feature/hafta-6-backend) ile aynıdır.
  * Not: backend enum'ları sayı olarak döndürüyor (JsonStringEnumConverter yok) — QuizStatus: 0 Pending, 1 Ready, 2 Failed.
+ * Aralıklı tekrar: GET reviews/due, POST reviews/{cardId}, GET decks/{id}/review-stats (Leitner, 5 kutu).
  */
 export type FlashcardDto = { id: string; front: string; back: string; orderIndex: number; needsReview?: boolean };
 export type FlashcardDeckDto = { id: string; documentId: string; sectionId: string | null; title: string; privacy: number; createdAt: string; cards: FlashcardDto[]; copiedFrom?: string };
@@ -18,9 +19,18 @@ export type QuizDetailDto = { id: string; documentId: string; sectionId: string 
 export type QuestionResultDto = { questionId: string; isCorrect: boolean; correctOptionIndex: number; explanation: string | null };
 export type QuizAttemptResultDto = { attemptId: string; correctCount: number; totalCount: number; score: number; results: QuestionResultDto[] };
 export type QuizAttemptHistoryDto = { attemptId: string; quizId: string; quizTitle: string; correctCount: number; totalQuestions: number; score: number; completedAt: string };
-export type QuizListItem = { id: string; title: string; subject: string; questionCount: number; status: QuizStatus; lastScore: number | null; attempts: number; copiedFrom?: string };
+export type QuizListItem = { id: string; documentId?: string; title: string; subject: string; questionCount: number; status: QuizStatus; lastScore: number | null; attempts: number; createdAt?: string; copiedFrom?: string };
+export type QuizQuotaDto = { used: number; limit: number; remaining: number };
+/** Leitner aralıklı tekrar (ReviewsController). Yeni kartlarda box = 1, dueAt = null. */
+export type DueCardDto = { cardId: string; deckId: string; deckTitle: string; front: string; back: string; box: number; dueAt: string | null; isNew: boolean };
+export type ReviewResultDto = { cardId: string; previousBox: number; newBox: number; nextDueAt: string; intervalDays: number };
+/** boxCounts[0] = 1. kutu … boxCounts[4] = 5. kutu (yeni kartlar hariç). masteredPercent: 5. kutudaki kartların oranı. */
+export type DeckReviewStatsDto = { deckId: string; totalCards: number; newCards: number; dueNow: number; boxCounts: number[]; masteredPercent: number; nextDueAt: string | null };
 
 export const DAILY_QUIZ_LIMIT = 10;
+/** Leitner kutularının tekrar aralıkları (gün): 1. kutu her gün … 5. kutu 16 günde bir. */
+export const LEITNER_DAYS = [0, 1, 2, 4, 8, 16];
+export const MAX_BOX = 5;
 
 // ------------------------------------------------------------------ örnek veri
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -49,7 +59,35 @@ const decks: FlashcardDeckDto[] = [
     cards: ['1NF', '2NF', '3NF', 'BCNF'].map((f, i) => ({ id: uid(), front: f, back: `${f} kuralının tanımı.`, orderIndex: i, needsReview: i === 3 })),
   },
 ];
-const knownMap: Record<string, Set<string>> = { 'd-bst': new Set(bstCards.slice(0, 4).map((c) => c.id)) };
+/** Örnek veride kartların Leitner kutusu: ilk dört kart daha önce çalışılmış, sonraki tekrarları ileride. */
+const boxes: Record<string, { box: number; dueAt: string }> = Object.fromEntries(
+  bstCards.slice(0, 4).map((c, i) => [c.id, { box: i + 2, dueAt: new Date(Date.now() + (i + 1) * 86_400_000).toISOString() }]),
+);
+const isDue = (cardId: string) => {
+  const b = boxes[cardId];
+  return !b || new Date(b.dueAt).getTime() <= Date.now();
+};
+function deckStatsOf(d: FlashcardDeckDto): DeckReviewStatsDto {
+  const boxCounts = [0, 0, 0, 0, 0];
+  let next: number | null = null;
+  for (const c of d.cards) {
+    const b = boxes[c.id];
+    if (!b) continue;
+    boxCounts[b.box - 1]++;
+    const t = new Date(b.dueAt).getTime();
+    if (t > Date.now() && (next == null || t < next)) next = t;
+  }
+  const total = d.cards.length;
+  return {
+    deckId: d.id,
+    totalCards: total,
+    newCards: d.cards.filter((c) => !boxes[c.id]).length,
+    dueNow: d.cards.filter((c) => isDue(c.id)).length,
+    boxCounts,
+    masteredPercent: total ? Math.round((1000 * boxCounts[MAX_BOX - 1]) / total) / 10 : 0,
+    nextDueAt: next ? new Date(next).toISOString() : null,
+  };
+}
 
 type MockQuiz = QuizDetailDto & { correct: number[]; explanations: string[]; subject: string };
 const quizzes: MockQuiz[] = [];
@@ -96,7 +134,6 @@ const toDeckItem = (d: FlashcardDeckDto): FlashcardDeckListItemDto => ({
   privacy: d.privacy,
   createdAt: d.createdAt,
   subject: d.documentId === 'vy5' ? 'Veri Yapıları' : 'Veritabanı',
-  known: knownMap[d.id]?.size ?? 0,
   reviewSuggested: d.cards.filter((c) => c.needsReview).length,
   copiedFrom: d.copiedFrom,
 });
@@ -136,22 +173,56 @@ const mock = {
     const d = decks.find((x) => x.id === deckId);
     if (d) d.cards = d.cards.filter((c) => c.id !== cardId);
   },
-  async addCard(deckId: string, front: string, back: string) {
+  async addCard(deckId: string, front: string, back: string): Promise<FlashcardDto> {
     await wait(300);
     const d = decks.find((x) => x.id === deckId);
-    d?.cards.push({ id: uid(), front, back, orderIndex: d.cards.length });
+    if (!d) throw new Error('Deste bulunamadı.');
+    const card = { id: uid(), front, back, orderIndex: d.cards.length };
+    d.cards.push(card);
+    return card;
   },
-  async markKnown(deckId: string, cardId: string) {
-    (knownMap[deckId] ??= new Set()).add(cardId);
+  async deleteDeck(deckId: string) {
+    await wait(400);
+    const i = decks.findIndex((x) => x.id === deckId);
+    if (i >= 0) decks.splice(i, 1);
+  },
+  async due(deckId?: string, limit = 20): Promise<DueCardDto[]> {
+    await wait(250);
+    return decks
+      .filter((d) => !deckId || d.id === deckId)
+      .flatMap((d) =>
+        d.cards
+          .filter((c) => isDue(c.id))
+          .map((c) => ({ cardId: c.id, deckId: d.id, deckTitle: d.title, front: c.front, back: c.back, box: boxes[c.id]?.box ?? 1, dueAt: boxes[c.id]?.dueAt ?? null, isNew: !boxes[c.id] })),
+      )
+      .slice(0, limit);
+  },
+  async review(cardId: string, correct: boolean): Promise<ReviewResultDto> {
+    await wait(120);
+    const previousBox = boxes[cardId]?.box ?? 1;
+    const newBox = correct ? Math.min(previousBox + 1, MAX_BOX) : 1;
+    const intervalDays = LEITNER_DAYS[newBox];
+    const nextDueAt = new Date(Date.now() + intervalDays * 86_400_000).toISOString();
+    boxes[cardId] = { box: newBox, dueAt: nextDueAt };
+    return { cardId, previousBox, newBox, nextDueAt, intervalDays };
+  },
+  async deckStats(deckId: string): Promise<DeckReviewStatsDto> {
+    await wait(200);
+    const d = decks.find((x) => x.id === deckId);
+    if (!d) throw new Error('Deste bulunamadı.');
+    return deckStatsOf(d);
   },
   async quizzes(): Promise<QuizListItem[]> {
     await wait();
     return quizzes.map((q) => {
       const h = history[q.id] ?? [];
-      return { id: q.id, title: q.title, subject: q.subject, questionCount: q.questions.length, status: q.status, lastScore: h.at(-1)?.score ?? null, attempts: h.length, copiedFrom: undefined };
+      return { id: q.id, documentId: q.documentId, title: q.title, subject: q.subject, questionCount: q.questions.length, status: q.status, lastScore: h.at(-1)?.score ?? null, attempts: h.length, createdAt: q.createdAt };
     });
   },
-  quotaUsed: () => quizzesToday,
+  async quota(): Promise<QuizQuotaDto> {
+    await wait(150);
+    return { used: quizzesToday, limit: DAILY_QUIZ_LIMIT, remaining: Math.max(0, DAILY_QUIZ_LIMIT - quizzesToday) };
+  },
   async createQuiz(documentId: string, _sectionId: string | null, sectionTitle: string, subject: string) {
     await wait(600);
     if (quizzesToday >= DAILY_QUIZ_LIMIT) throw new Error('Bugünlük test oluşturma hakkın doldu (10 / 10).');
@@ -197,6 +268,14 @@ const real = {
   createDeck: async (documentId: string, sectionId: string, sectionTitle?: string) =>
     (await api.post<FlashcardDeckDto>(`/documents/${documentId}/sections/${sectionId}/flashcards`, { title: sectionTitle ?? null })).data,
   updateCard: async (_deckId: string, cardId: string, front: string, back: string) => (await api.put<FlashcardDto>(`/flashcards/${cardId}`, { front, back })).data,
+  addCard: async (deckId: string, front: string, back: string) => (await api.post<FlashcardDto>(`/flashcard-decks/${deckId}/cards`, { front, back })).data,
+  deleteCard: async (_deckId: string, cardId: string) => void (await api.delete(`/flashcards/${cardId}`)),
+  deleteDeck: async (deckId: string) => void (await api.delete(`/flashcard-decks/${deckId}`)),
+  due: async (deckId?: string, limit = 20) => (await api.get<DueCardDto[]>('/reviews/due', { params: { deckId, limit } })).data,
+  review: async (cardId: string, correct: boolean) => (await api.post<ReviewResultDto>(`/reviews/${cardId}`, { correct })).data,
+  deckStats: async (deckId: string) => (await api.get<DeckReviewStatsDto>(`/decks/${deckId}/review-stats`)).data,
+  quizzes: async (): Promise<QuizListItem[]> => (await api.get<QuizListItem[]>('/quizzes')).data,
+  quota: async () => (await api.get<QuizQuotaDto>('/quizzes/quota')).data,
   // 202 Accepted: test "Pending" döner, sorular arka planda üretilir; ekran GET /quizzes/{id} ile izler.
   createQuiz: async (documentId: string, sectionId: string | null, sectionTitle: string) =>
     (await api.post<QuizDetailDto>(`/documents/${documentId}/quizzes`, { sectionId, questionCount: 10, title: sectionTitle })).data,
@@ -209,8 +288,13 @@ export const studyApi = apiConfig.useMock ? mock : real;
 
 // ------------------------------------------------------------------ kancalar
 export const useDecks = () => useQuery({ queryKey: ['decks'], queryFn: studyApi.decks });
-export const useDeck = (id: string) => useQuery({ queryKey: ['deck', id], queryFn: () => studyApi.deck(id) });
-export const useQuizzes = () => useQuery({ queryKey: ['quizzes'], queryFn: studyApi.quizzes });
+export const useDeck = (id: string) => useQuery({ queryKey: ['deck', id], queryFn: () => studyApi.deck(id), enabled: !!id });
+export const useQuizzes = () =>
+  useQuery({ queryKey: ['quizzes'], queryFn: studyApi.quizzes, refetchInterval: (q) => (q.state.data?.some((x) => x.status === 0) ? 4000 : false) });
+export const useQuizQuota = () => useQuery({ queryKey: ['quizQuota'], queryFn: studyApi.quota });
+/** Bugün tekrar edilecek kartlar (tüm desteler ya da tek deste). En fazla 50 kart. */
+export const useDue = (deckId?: string) => useQuery({ queryKey: ['due', deckId ?? 'all'], queryFn: () => studyApi.due(deckId, 50) });
+export const useDeckStats = (deckId: string) => useQuery({ queryKey: ['deckStats', deckId], queryFn: () => studyApi.deckStats(deckId), enabled: !!deckId });
 export const useQuiz = (id: string) =>
   useQuery({ queryKey: ['quiz', id], queryFn: () => studyApi.quiz(id), refetchInterval: (q) => (q.state.data?.status === 0 ? 3000 : false) });
 export const useQuizHistory = (id: string) => useQuery({ queryKey: ['quizHistory', id], queryFn: () => studyApi.history(id) });

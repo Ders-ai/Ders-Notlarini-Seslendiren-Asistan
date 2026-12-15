@@ -3,7 +3,7 @@ import { apiConfig } from './config';
 import { mockDb } from './mockDb';
 import { mockSectionText } from './mockContent';
 import { splitSentences } from '@/lib/sentences';
-import { buildPlan, estimateTiming, type AudioPart, type AudioPlan, type PartTiming } from '@/lib/timing';
+import { buildPlan, estimateTiming, splitByParts, type AudioPart, type AudioPlan, type PartTiming } from '@/lib/timing';
 import { offlineStore } from '@/lib/offline';
 import type { SectionContentDto, SectionNodeDto } from '@/types/api';
 
@@ -12,6 +12,9 @@ export type AudioResultDto = { audioId: string; url: string; voice: string; spee
 /** Hafta 7–8 parçalı ses: her parça kendi zamanlamasıyla gelir. Eski tek dosyalı yanıt da desteklenir. */
 export type AudioPartDto = { index: number; url: string; durationMs: number; timing?: PartTiming | null };
 export type SectionAudioDto = AudioResultDto & { parts?: AudioPartDto[] | null; timing?: PartTiming | null };
+/** GET .../audio/parts: uzun bölüm parça parça üretilir; isComplete olana kadar tekrar sorulur. */
+type ServerPartDto = { index: number; isReady: boolean; audioId: string | null; url: string | null; durationSeconds: number | null; characterCount: number };
+type SectionAudioPartsDto = { sectionId: string; voice: string; speed: number; totalParts: number; readyParts: number; isComplete: boolean; parts: ServerPartDto[] };
 export type SummaryDto = { id: string; documentId: string; sectionId: string | null; length: SummaryLength; content: string; createdAt: string };
 export type VoiceDto = { id: string; name: string; gender: string; locale: string };
 
@@ -26,6 +29,10 @@ const LENGTH_CODE: Record<SummaryLength, number> = { Short: 1, Medium: 2, Detail
 export const SUMMARY_RATIO: Record<SummaryLength, number> = { Short: 0.1, Medium: 0.2, Detailed: 0.35 };
 
 const wait = (ms = 500) => new Promise((r) => setTimeout(r, ms));
+const toAbs = (u: string) => (/^https?:|^file:/.test(u) ? u : `${apiConfig.baseUrl}${u.startsWith('/') ? '' : '/'}${u}`);
+/** Parçaların hazırlanması için en fazla bu kadar beklenir; sonra tek dosyalı sese düşülür. */
+const PARTS_WAIT_MS = 45_000;
+
 
 function findNode(nodes: SectionNodeDto[], id: string): SectionNodeDto | null {
   for (const n of nodes) {
@@ -76,23 +83,45 @@ const real = {
   },
   audio: async (docId: string, sectionId: string, voice: string, speed: number) =>
     (await api.get<SectionAudioDto>(`/documents/${docId}/sections/${sectionId}/audio`, { params: { voice, speed } })).data,
-  /** Önce indirilmiş kopya (çevrimdışı), yoksa sunucudaki ses. Hız oynatıcıda uygulanır, ses 1.0 hızında istenir. */
+  /**
+   * Önce indirilmiş kopya (çevrimdışı), yoksa sunucudaki parçalı ses (GET .../audio/parts, hazır olana kadar
+   * 2 sn'de bir sorulur). Parçalar zamanında hazır olmazsa tek dosyalı sese (GET .../audio) düşülür.
+   * Hız oynatıcıda uygulanır, ses 1.0 hızında istenir.
+   */
   async audioPlan(docId: string, sectionId: string, voice: string, _speed: number): Promise<AudioPlan | null> {
     const local = await offlineStore.planFor(sectionId);
     if (local) return local;
-    const a = (await api.get<SectionAudioDto>(`/documents/${docId}/sections/${sectionId}/audio`, { params: { voice, speed: 1 } })).data;
-    const toAbs = (u: string) => (/^https?:|^file:/.test(u) ? u : `${apiConfig.baseUrl}${u.startsWith('/') ? '' : '/'}${u}`);
-    let parts: AudioPart[];
+    const base = `/documents/${docId}/sections/${sectionId}`;
+    const sentencesOf = async () => splitSentences((await api.get<SectionContentDto>(base)).data.content ?? '');
+
+    const parts = await waitForParts(base, voice).catch(() => null);
+    if (parts?.length) {
+      const groups = splitByParts(await sentencesOf(), parts.map((p) => p.characterCount));
+      const plan = await Promise.all(
+        parts.map(async (p, i) => {
+          const durationMs = Math.round((p.durationSeconds ?? 0) * 1000);
+          // Sunucu cümle zamanlaması (Azure kelime sınırları) varsa kullanılır, yoksa süreden tahmin edilir.
+          const timing = await api
+            .get<PartTiming>(`${base}/audio/parts/${p.index}/timing`, { params: { voice } })
+            .then((r) => (r.data.sentences?.length ? r.data : null))
+            .catch(() => null);
+          return { uri: toAbs(p.url!), durationMs: timing?.durationMs || durationMs, timing: timing ?? estimateTiming(groups[i] ?? [], durationMs) };
+        }),
+      );
+      return buildPlan(plan);
+    }
+
+    const a = (await api.get<SectionAudioDto>(`${base}/audio`, { params: { voice, speed: 1 }, timeout: 60_000 })).data;
+    let list: AudioPart[];
     if (a.parts?.length) {
-      parts = a.parts
+      list = a.parts
         .sort((x, y) => x.index - y.index)
         .map((p) => ({ uri: toAbs(p.url), durationMs: p.durationMs, timing: p.timing ?? estimateTiming([], p.durationMs) }));
     } else {
       const durationMs = Math.round(a.durationSeconds * 1000);
-      const { content } = (await api.get<SectionContentDto>(`/documents/${docId}/sections/${sectionId}`)).data;
-      parts = [{ uri: toAbs(a.url), durationMs, timing: a.timing ?? estimateTiming(splitSentences(content), durationMs) }];
+      list = [{ uri: toAbs(a.url), durationMs, timing: a.timing ?? estimateTiming(await sentencesOf(), durationMs) }];
     }
-    return buildPlan(parts);
+    return buildPlan(list);
   },
   saveProgress: async (docId: string, sectionId: string, seconds: number) => {
     await api.put(`/documents/${docId}/progress`, { sectionId, positionSeconds: Math.round(seconds) });
@@ -102,5 +131,17 @@ const real = {
     await api.put('/users/me', { fullName: me.data.fullName, preferredVoice: voice, playbackSpeed: speed });
   },
 };
+
+/** Tüm parçalar hazır olana kadar bekler; süre dolarsa null. */
+async function waitForParts(base: string, voice: string): Promise<ServerPartDto[] | null> {
+  const deadline = Date.now() + PARTS_WAIT_MS;
+  for (;;) {
+    const { data } = await api.get<SectionAudioPartsDto>(`${base}/audio/parts`, { params: { voice, speed: 1 } });
+    const ready = data.parts.every((p) => p.isReady && p.url);
+    if (data.isComplete && ready) return [...data.parts].sort((x, y) => x.index - y.index);
+    if (Date.now() > deadline) return null;
+    await wait(2000);
+  }
+}
 
 export const learningApi = apiConfig.useMock ? mock : { ...mock, ...real };

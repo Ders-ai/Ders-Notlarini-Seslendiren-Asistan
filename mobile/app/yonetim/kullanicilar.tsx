@@ -22,7 +22,7 @@ export default function AdminUsers() {
   const all = q.data ?? [];
   const list = all
     .filter((u) => (f === 'all' ? true : f === 'reported' ? u.reports > 0 : u.suspended))
-    .filter((u) => !t || u.fullName.toLocaleLowerCase('tr-TR').includes(t));
+    .filter((u) => !t || `${u.fullName} ${u.email ?? ''}`.toLocaleLowerCase('tr-TR').includes(t));
   const active = all.filter((u) => !u.suspended).length;
   const suspended = all.length - active;
 

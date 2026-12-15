@@ -7,6 +7,7 @@ import { refreshSession } from '@/api/client';
 import { apiConfig } from '@/api/config';
 import type { NotificationDto } from '@/api/social';
 import { tokenStorage } from '@/api/tokenStorage';
+import { registerDevice, setupNotifications } from '@/lib/notifications';
 import { useAuthStore } from '@/store/auth';
 
 /**
@@ -17,6 +18,15 @@ import { useAuthStore } from '@/store/auth';
 export function RealtimeBridge() {
   const qc = useQueryClient();
   const signedIn = useAuthStore((s) => s.status === 'signedIn');
+
+  const adminMode = useAuthStore((s) => s.adminMode);
+
+  useEffect(() => setupNotifications(), []);
+
+  // Oturum açılınca telefon bildirimi için cihaz kaydı yenilenir (anahtar değişmiş olabilir).
+  useEffect(() => {
+    if (signedIn && !adminMode) void registerDevice();
+  }, [signedIn, adminMode]);
 
   useEffect(() => {
     if (apiConfig.useMock || !signedIn) return;

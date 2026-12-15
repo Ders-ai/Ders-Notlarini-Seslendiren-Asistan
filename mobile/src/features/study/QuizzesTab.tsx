@@ -9,7 +9,7 @@ import { palette, radius, spacing, useTheme } from '@/theme';
 
 type F = 'all' | 'ready' | 'done';
 
-/** 4.9 · Kitaplık · Testler. Not: backend'de test listesi uç noktası (GET quizzes) henüz yok. */
+/** 4.9 · Kitaplık · Testler (GET quizzes). Hazırlanan testler birkaç saniyede bir yenilenir. */
 export function QuizzesTab() {
   const { colors } = useTheme();
   const q = useQuizzes();
@@ -37,7 +37,7 @@ export function QuizzesTab() {
                   {x.title}
                 </Text>
                 <Text variant="caption" tone="secondary">
-                  {x.status === 0 ? 'Sorular hazırlanıyor…' : `${x.subject} · ${x.attempts ? `${x.attempts} deneme` : `${x.questionCount} soru`}`}
+                  {x.status === 0 ? 'Sorular hazırlanıyor…' : x.status === 2 ? 'Sorular üretilemedi · yeniden dene' : `${x.subject} · ${x.attempts ? `${x.attempts} deneme` : `${x.questionCount} soru`}`}
                 </Text>
               </View>
               {x.lastScore != null ? <Text variant="h3">%{x.lastScore}</Text> : null}
@@ -52,7 +52,7 @@ export function QuizzesTab() {
                   </View>
                 ) : (
                   <View style={[styles.tag, { backgroundColor: colors.border }]}>
-                    <Text variant="caption">Son: yakın zamanda</Text>
+                    <Text variant="caption">{x.createdAt ? new Date(x.createdAt).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' }) : 'Çözüldü'}</Text>
                   </View>
                 )}
                 {x.attempts ? (

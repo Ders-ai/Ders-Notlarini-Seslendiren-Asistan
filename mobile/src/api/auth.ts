@@ -91,7 +91,7 @@ const mock = {
     await wait();
     if (req.code !== MOCK_CODE) throw new ApiError('Kod hatalı ya da süresi dolmuş.', 'invalid');
   },
-  async logout() {},
+  async logout(_refreshToken: string, _deviceToken?: string | null) {},
 };
 
 // ---------------------------------------------------------------------------
@@ -102,7 +102,7 @@ const real = {
   register: (req: RegisterRequest) => call(async () => (await api.post<AuthResponse>('/auth/register', req)).data),
   forgotPassword: (email: string) => call(async () => void (await api.post('/auth/forgot-password', { email }))),
   resetPassword: (req: ResetPasswordRequest) => call(async () => void (await api.post('/auth/reset-password', req))),
-  logout: (refreshToken: string) => call(async () => void (await api.post('/auth/logout', { refreshToken }))),
+  logout: (refreshToken: string, deviceToken?: string | null) => call(async () => void (await api.post('/auth/logout', { refreshToken, deviceToken: deviceToken ?? null }))),
 };
 
 export const authApi = apiConfig.useMock ? mock : real;

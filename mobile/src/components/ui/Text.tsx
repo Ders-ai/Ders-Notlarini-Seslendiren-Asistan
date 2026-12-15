@@ -18,7 +18,7 @@ export function Text({ variant = 'body', tone = 'default', align, style, ...rest
   const scale = userScale * (width < 360 ? 0.9 : 1);
   const color =
     tone === 'secondary' ? colors.textSecondary : tone === 'accent' ? colors.accent : tone === 'inverse' ? colors.onPrimary : colors.text;
-  const base = typography[variant] as { fontSize: number; lineHeight: number };
-  const scaled = scale === 1 ? null : { fontSize: base.fontSize * scale, lineHeight: base.lineHeight * scale };
+  const base = typography[variant] as { fontSize: number; lineHeight: number; letterSpacing?: number };
+  const scaled = scale === 1 ? null : { fontSize: base.fontSize * scale, lineHeight: base.lineHeight * scale, letterSpacing: (base.letterSpacing ?? 0) * scale };
   return <RNText maxFontSizeMultiplier={1.6} {...rest} style={[typography[variant], scaled, { color, textAlign: align }, style]} />;
 }

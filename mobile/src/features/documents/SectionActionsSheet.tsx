@@ -43,6 +43,7 @@ export function SectionActionsSheet({ section, docId, docTitle, onClose }: { sec
     try {
       const q = await studyApi.createQuiz(docId, section.id, fullTitle, subject);
       qc.invalidateQueries({ queryKey: ['quizzes'] });
+      qc.invalidateQueries({ queryKey: ['quizQuota'] });
       onClose();
       router.push({ pathname: '/test/[id]', params: { id: q.id } });
     } catch (e) {

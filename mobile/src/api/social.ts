@@ -264,8 +264,8 @@ const mock = {
   },
 };
 
-// ------------------------------------------------------------------ gerçek API (feature/hafta-6-backend)
-// Backend'de karşılığı olmayanlar mock'ta kalır: grup listesi (GET /groups yok), davet kodu yenileme,
+// ------------------------------------------------------------------ gerçek API
+// Backend'de karşılığı olmayanlar: grup listesi (GET /groups yok, kimlikler cihazda tutulur) ve
 // akış filtresi (feed tek liste döner, filtre istemcide visibility ile yapılır).
 const real = {
   ...mock,
