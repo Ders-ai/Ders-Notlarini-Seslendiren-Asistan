@@ -134,12 +134,15 @@ public record AdminStatsDto(
     int TotalTtsGenerated,
     int TotalQuizzesGenerated);
 
-/// <summary>Yönetim paneli kullanıcı satırı. Reports: kullanıcının içeriklerine gelen şikâyet sayısı.</summary>
+/// <summary>
+/// Yönetim paneli kullanıcı satırı. Reports: kullanıcının içeriklerine gelen şikâyet sayısı.
+/// Role, giriş yanıtındaki kullanıcı bilgisiyle aynı biçimde metindir ("Student" / "Admin").
+/// </summary>
 public record AdminUserDto(
     Guid Id,
     string FullName,
     string Email,
-    UserRole Role,
+    string Role,
     bool Suspended,
     DateTime? SuspendedUntil,
     int Reports,

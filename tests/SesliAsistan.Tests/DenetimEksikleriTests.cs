@@ -282,6 +282,7 @@ public class DenetimEksikleriTests
 
         var a = aranan.Items.Should().ContainSingle().Subject;
         (a.Documents, a.Shares, a.RemovedContents, a.Reports, a.Suspended).Should().Be((1, 2, 1, 1, true));
+        a.Role.Should().Be("Student"); // mobil ve giriş yanıtıyla aynı biçim
         hepsi.TotalCount.Should().Be(2);
         (await sut.GetUserAsync(ayse.Id)).Suspended.Should().BeFalse();
         await FluentActions.Awaiting(() => sut.GetUserAsync(Guid.NewGuid())).Should().ThrowAsync<NotFoundException>();
@@ -381,5 +382,20 @@ public class KaydetmeKurallariTests
         db.SaveChanges();
 
         db.Users.IgnoreQueryFilters().Single(u => u.Id == user.Id).IsDeleted.Should().BeTrue();
+    }
+}
+
+public class MobilSozlesmeTests
+{
+    /// <summary>Yönetim paneli kullanıcı satırının JSON'u mobilin AdminUser tipiyle aynı alan adlarını ve rol biçimini kullanır.</summary>
+    [Fact]
+    public void AdminUserDto_JsonBicimi_MobilleAyni()
+    {
+        var dto = new AdminUserDto(Guid.NewGuid(), "Ali", "ali@test", UserRole.Admin.ToString(), false, null, 0, 1, 2, 0, DateTime.UtcNow, null);
+        var json = System.Text.Json.JsonSerializer.Serialize(dto, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+
+        json.Should().Contain("\"role\":\"Admin\"");
+        foreach (var alan in new[] { "id", "fullName", "suspended", "suspendedUntil", "reports", "documents", "shares", "removedContents", "createdAt" })
+            json.Should().Contain($"\"{alan}\":");
     }
 }

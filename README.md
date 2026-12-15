@@ -13,7 +13,7 @@ klasöründedir: [Final raporu](docs/05-final-raporu.md).
 | `SesliAsistan.DataAccess` | EF Core `AppDbContext`, Fluent API konfigürasyonları, repository'ler, Unit of Work |
 | `SesliAsistan.Business` | İş kuralları, DTO'lar, doğrulama (FluentValidation), JWT/BCrypt, metin çıkarma (PdfPig, OpenXML), NLP (TextRank, KeyTermExtractor), TTS ve GenAI |
 | `SesliAsistan.API` | Controller'lar (77 uç nokta), SignalR hub (`/hubs/notifications`), arka plan işleyicileri (belge işleme, test üretimi, ses parçaları, telefon bildirimleri, günlük tekrar hatırlatması), kimlik doğrulama, RBAC, kullanıcı/IP bazlı istek sınırı, yanıt sıkıştırma, Swagger |
-| `SesliAsistan.Tests` | xUnit birim testleri (238 senaryo) |
+| `SesliAsistan.Tests` | xUnit birim testleri (239 senaryo) |
 
 Bağımlılık yönü: `API → Business → DataAccess → Entities`
 
@@ -40,7 +40,7 @@ docker compose up -d postgres redis        # yalnızca PostgreSQL + Redis
 dotnet tool install --global dotnet-ef     # bir kez
 dotnet ef database update -p src/SesliAsistan.DataAccess -s src/SesliAsistan.API
 dotnet run --project src/SesliAsistan.API  # Swagger: https://localhost:7180/swagger
-dotnet test                                # 238 birim testi çalıştırır
+dotnet test                                # 239 birim testi çalıştırır
 ```
 
 ### Docker ile çalıştırma (API + PostgreSQL + Redis)
