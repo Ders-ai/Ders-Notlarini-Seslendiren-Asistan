@@ -152,7 +152,7 @@ public class AdminQueryService : IAdminQueryService
     private static AdminUserDto ToDto(UserRow r)
     {
         var suspended = r.IsSuspended && (r.SuspensionExpiresAt is null || r.SuspensionExpiresAt > DateTime.UtcNow);
-        return new AdminUserDto(r.Id, r.FullName, r.Email, r.Role, suspended, suspended ? r.SuspensionExpiresAt : null,
+        return new AdminUserDto(r.Id, r.FullName, r.Email, r.Role.ToString(), suspended, suspended ? r.SuspensionExpiresAt : null,
             r.Reports, r.Documents, r.Shares, r.RemovedContents, r.CreatedAt, r.LastLoginAt);
     }
 }

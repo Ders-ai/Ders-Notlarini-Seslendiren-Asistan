@@ -15,7 +15,7 @@ gruplarıyla paylaşmasını sağlayan bir sistem geliştirildi.
 | REST uç noktası | 77 (`/api/v1`), ayrıca SignalR hub `/hubs/notifications` |
 | Veritabanı | PostgreSQL 16, 23 tablo, 7 migration |
 | Arka plan işleyicisi | 5 (belge işleme, test üretimi, ses parçaları, telefon bildirimi, tekrar hatırlatması) |
-| Birim testi | Ana çözüm 238 senaryo; yapay zekâ modülleri 137 senaryo; hepsi başarılı |
+| Birim testi | Ana çözüm 239 senaryo; yapay zekâ modülleri 137 senaryo; hepsi başarılı |
 | Fonksiyonel gereksinim | FG-1 – FG-8 tamamı; FG-9'dan cümle vurgulama ve çevrimdışı dinleme |
 
 ## 2. Problem ve gereksinimler
@@ -52,7 +52,7 @@ Uç noktaların tam listesi ve istemci notları ana [README](../README.md) dosya
 
 ## 5. Test ve doğrulama
 
-**Birim testleri.** Ana çözümde 238 senaryo (xUnit, FluentAssertions, EF Core bellek içi veritabanı, sahte saat).
+**Birim testleri.** Ana çözümde 239 senaryo (xUnit, FluentAssertions, EF Core bellek içi veritabanı, sahte saat).
 Servis kayıtlarının tamamı açılışta doğrulanır (`ValidateOnBuild`). Yapay zekâ modüllerinin kendi test projelerinde
 137 senaryo vardır.
 
