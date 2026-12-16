@@ -1,14 +1,17 @@
 import { IconBell, IconFileText, IconFlame, IconHeadphones, IconListTree, IconPlayerPlayFilled, IconPlus, IconStack2, IconTarget, IconUpload } from '@tabler/icons-react-native';
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useUnreadCount } from '@/api/social';
 import { useContinueListening } from '@/api/continue';
 import { useDocuments } from '@/api/documents';
+import { useDecks, useDue, useQuizzes } from '@/api/study';
 import { VoiceCloud } from '@/components/brand/VoiceCloud';
 import { Button, Card, IconBox, ProgressBar, Screen, Text } from '@/components/ui';
 import { UploadSheet } from '@/features/documents/UploadSheet';
+import { currentStreak } from '@/lib/streak';
 import { useAuthStore } from '@/store/auth';
 import { palette, radius, spacing, useTheme } from '@/theme';
 
@@ -26,6 +29,23 @@ export default function TodayScreen() {
   const list = docs.data ?? [];
   const empty = docs.isSuccess && list.length === 0;
   const cont = useContinueListening(docs.data).data ?? null;
+
+  // Kutucuklar gerçek veriden: seri cihazda, tekrar kartları ve son test sunucudan gelir.
+  const streak = useQuery({ queryKey: ['streak'], queryFn: currentStreak });
+  const due = useDue();
+  const decks = useDecks();
+  const quizzes = useQuizzes();
+  useFocusEffect(
+    useCallback(() => {
+      void streak.refetch();
+      void due.refetch();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []),
+  );
+  const dueCount = due.data?.length ?? 0;
+  const totalCards = (decks.data ?? []).reduce((a, d) => a + d.cardCount, 0);
+  const lastQuiz = [...(quizzes.data ?? [])].filter((q) => q.lastScore != null).sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))[0];
+  const streakDays = streak.data?.days ?? 0;
   /** Oynat düğmesi konu akışını atlayıp doğrudan oynatıcıyı (ses bulutu) açar. */
   const listen = () => {
     if (!cont) return;
@@ -90,7 +110,7 @@ export default function TodayScreen() {
             <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/belge/[id]', params: { id: cont.docId } })}>
               <View style={[styles.continue, { backgroundColor: colors.inverse }]}>
                 <Text variant="overline" style={{ color: dark ? palette.nar : colors.onInverseSecondary }}>
-                  DEVAM ET
+                  {cont.started ? 'DEVAM ET' : 'DİNLEMEYE BAŞLA'}
                 </Text>
                 <Text variant="h2" style={{ color: colors.onInverse }}>
                   {cont.sectionTitle}
@@ -119,24 +139,26 @@ export default function TodayScreen() {
           <View style={styles.grid}>
             <Card style={styles.tile}>
               <IconFlame size={22} strokeWidth={1.75} color={colors.accent} />
-              <Text variant="h3">5 gün</Text>
+              <Text variant="h3">{streakDays} gün</Text>
               <Text variant="caption" tone="secondary">
-                çalışma serisi
+                {streakDays ? 'çalışma serisi' : 'bugün dinleyerek başla'}
               </Text>
             </Card>
-            <Card style={styles.tile}>
-              <IconStack2 size={22} strokeWidth={1.75} color={colors.text} />
-              <Text variant="h3">12 kart</Text>
-              <Text variant="caption" tone="secondary">
-                bugün tekrar
-              </Text>
-              <ProgressBar value={0.3} height={4} />
-            </Card>
+            <Pressable accessibilityRole="button" style={styles.tilePress} onPress={() => router.push(dueCount ? { pathname: '/deste/[id]', params: { id: 'tekrar' } } : '/kitaplik')}>
+              <Card style={styles.tileFill}>
+                <IconStack2 size={22} strokeWidth={1.75} color={colors.text} />
+                <Text variant="h3">{dueCount} kart</Text>
+                <Text variant="caption" tone="secondary">
+                  {totalCards ? 'bugün tekrar' : 'henüz deste yok'}
+                </Text>
+                <ProgressBar value={totalCards ? 1 - Math.min(1, dueCount / totalCards) : 0} height={4} />
+              </Card>
+            </Pressable>
             <Card style={styles.tile}>
               <IconTarget size={22} strokeWidth={1.75} color={colors.text} />
-              <Text variant="h3">%80</Text>
+              <Text variant="h3">{lastQuiz ? `%${lastQuiz.lastScore}` : '—'}</Text>
               <Text variant="caption" tone="secondary">
-                son test
+                {lastQuiz ? 'son test' : 'henüz test yok'}
               </Text>
             </Card>
             <Pressable accessibilityRole="button" onPress={() => setUpload(true)} style={[styles.tile, styles.upload, { backgroundColor: colors.border }]}>
@@ -177,6 +199,8 @@ const styles = StyleSheet.create({
   play: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
   tile: { width: '47%', flexGrow: 1, minHeight: 132, gap: spacing.xs, justifyContent: 'flex-end' },
+  tilePress: { width: '47%', flexGrow: 1, minHeight: 132 },
+  tileFill: { flex: 1, gap: spacing.xs, justifyContent: 'flex-end' },
   upload: { borderRadius: radius.card, alignItems: 'center', justifyContent: 'center', padding: spacing.lg },
   recent: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48 },
   emptyCard: { alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xl },

@@ -15,7 +15,9 @@ export default function NotificationPermissionScreen() {
 
   const done = async () => {
     await flags.setNotificationAsked();
-    router.replace('/');
+    // Sekmelerin üstünde açıldığı için geri dönülür; doğrudan açıldıysa ana ekrana gidilir.
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
   };
 
   const allow = async () => {
