@@ -18,9 +18,11 @@ const fmtRate = (r: number) => `${String(r).replace('.', ',')}×`;
 
 /** 3.1 Ses oynatıcı · 3.2 Ses hazırlanıyor (ilk parça). */
 export default function PlayerScreen() {
-  const { docId, sectionId, docTitle = '', position = '', count = '' } = useLocalSearchParams<{
+  const { docId, sectionId, docTitle = '', position = '', count = '', start = '' } = useLocalSearchParams<{
     docId: string;
     sectionId: string;
+    /** Kaldığın yer (sn), Bugün ekranındaki "Devam et" kartından gelir. */
+    start?: string;
     docTitle?: string;
     position?: string;
     count?: string;
@@ -40,7 +42,7 @@ export default function PlayerScreen() {
     if (!section.data) return;
     // Aynı bölüm zaten çalıyorsa baştan başlatma.
     if (p.sectionId === sectionId && p.sentences.length) return;
-    p.load(docId, sectionId, section.data.title.replace(/^[\d.]+\s*/, ''), section.data.content);
+    p.load(docId, sectionId, section.data.title.replace(/^[\d.]+\s*/, ''), section.data.content, Number(start) || 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [section.data]);
 
@@ -92,7 +94,19 @@ export default function PlayerScreen() {
           {p.title || section.data?.title || ''}
         </Text>
 
-        {p.preparing ? (
+        {p.error ? (
+          <Card style={styles.prep}>
+            <Text variant="label">Okunacak metin yok</Text>
+            <Text variant="caption" tone="secondary">
+              {p.error}
+            </Text>
+            <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={8}>
+              <Text variant="label" tone="accent">
+                Konu akışına dön
+              </Text>
+            </Pressable>
+          </Card>
+        ) : p.preparing ? (
           <Card style={styles.prep}>
             <View style={styles.rowBetween}>
               <Text variant="label">İlk parça birkaç saniye içinde</Text>

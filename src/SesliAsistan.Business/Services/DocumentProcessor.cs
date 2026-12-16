@@ -62,7 +62,8 @@ public class DocumentProcessor : IDocumentProcessor
             var oldSections = await _sections.Query().Where(s => s.DocumentId == document.Id).ToListAsync(ct);
             foreach (var old in oldSections) _sections.Remove(old);
 
-            var linked = SectionBuilder.LinkParents(result.Sections);
+            // Metni boş bölümler (içindekiler satırları, madde başlıkları) temizlenir; konu akışında sessiz bölüm kalmaz
+            var linked = SectionBuilder.LinkParents(SectionBuilder.RemoveEmptySections(result.Sections));
             var entities = new List<DocumentSection>(linked.Count);
             for (var i = 0; i < linked.Count; i++)
             {

@@ -30,11 +30,14 @@ type PlayerState = {
   mode: Mode;
   totalSec: number;
   error: string | null;
-  load: (docId: string, sectionId: string, title: string, text: string) => void;
+  /** startSec: kaldığın yerden devam için başlangıç saniyesi. */
+  load: (docId: string, sectionId: string, title: string, text: string, startSec?: number) => void;
   play: () => void;
   pause: () => void;
   toggle: () => void;
   seekSentence: (delta: number) => void;
+  /** Bölüm içinde verilen saniyeye gider. */
+  seekSeconds: (sec: number) => void;
   setRate: (r: number) => void;
   setVoice: (id: string) => void;
   setHighlight: (v: boolean) => void;
@@ -121,6 +124,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     const p = partAt(plan.partOffsets, ms);
     const local = (ms - (plan.partOffsets[p] ?? 0)) / 1000;
     if (p !== partIdx) loadPart(p, local);
+    // Parça henüz yükleniyorsa konum yüklenince uygulanır (yoksa yükleme anındaki 0'a geri sarar).
+    else if (pendingSeekSec != null) pendingSeekSec = local;
     else void audio?.seekTo(local);
     set({ index: sentenceAt(plan.starts, ms), elapsed: ms / 1000 });
   };
@@ -135,9 +140,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       // Dinleme konumu her 10 sn'de kaydedilir (FG-3).
       if (++sinceSave >= 10 && st.docId && st.sectionId) {
         sinceSave = 0;
-        learningApi.saveProgress(st.docId, st.sectionId, st.elapsed);
+        saveNow();
       }
     }, 1000);
+  };
+  // Dinleme konumu sunucuya kaydedilir; bağlantı yoksa sessizce atlanır, sonraki kayıtta tekrar denenir.
+  const saveNow = () => {
+    const st = get();
+    if (st.docId && st.sectionId) void Promise.resolve(learningApi.saveProgress(st.docId, st.sectionId, st.elapsed)).catch(() => undefined);
   };
   const stopTick = () => {
     if (tick) clearInterval(tick);
@@ -164,12 +174,17 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     totalSec: 0,
     error: null,
 
-    load(docId, sectionId, title, text) {
+    load(docId, sectionId, title, text, startSec = 0) {
       silence();
       stopTick();
       const seq = ++loadSeq;
       lastText = text;
       set({ docId, sectionId, title, sentences: splitSentences(text), index: 0, elapsed: 0, playing: false, preparing: true, error: null });
+      // Kendi metni olmayan başlık (içerik alt başlıklarda): sessiz kalmak yerine açıkça söylenir.
+      if (get().sentences.length === 0) {
+        set({ preparing: false, totalSec: 0, error: 'Bu başlığın kendi metni yok. İçerik alt başlıklarda olabilir; konu akışından bir alt başlık ya da sıradaki bölümü seç.' });
+        return;
+      }
       if (!modeSet) {
         modeSet = true;
         void setAudioModeAsync({ playsInSilentMode: true }).catch(() => undefined);
@@ -197,6 +212,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         } else {
           set({ mode: 'speech', totalSec: estTotal(get().sentences, get().rate), preparing: false });
         }
+        // Kaldığın yerden devam.
+        if (startSec > 0) get().seekSeconds(startSec);
         get().play();
       })();
     },
@@ -219,8 +236,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       silence();
       stopTick();
       set({ playing: false });
-      const st = get();
-      if (st.docId && st.sectionId) learningApi.saveProgress(st.docId, st.sectionId, st.elapsed);
+      saveNow();
     },
     toggle() {
       if (get().playing) get().pause();
@@ -230,6 +246,15 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       const st = get();
       const i = Math.max(0, Math.min(st.sentences.length - 1, st.index + delta));
       if (st.mode === 'audio' && plan) return seekMs(plan.starts[i] ?? 0);
+      set({ index: i, elapsed: estAt(i) });
+      if (st.playing) speakCurrent();
+    },
+    seekSeconds(sec) {
+      const st = get();
+      if (st.mode === 'audio' && plan) return seekMs(Math.max(0, Math.min(sec * 1000, plan.totalMs - 500)));
+      // Cihaz sesinde saniyeye karşılık gelen cümleden başlanır.
+      let i = 0;
+      while (i < st.sentences.length - 1 && estAt(i + 1) <= sec) i++;
       set({ index: i, elapsed: estAt(i) });
       if (st.playing) speakCurrent();
     },

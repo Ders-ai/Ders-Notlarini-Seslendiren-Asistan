@@ -28,7 +28,9 @@ export default function TodayScreen() {
   const firstName = user?.fullName.split(' ')[0] ?? '';
   const list = docs.data ?? [];
   const empty = docs.isSuccess && list.length === 0;
-  const cont = useContinueListening(docs.data).data ?? null;
+  const contQuery = useContinueListening(docs.data);
+  const cont = contQuery.data ?? null;
+  const ready = cont != null && cont.state !== 'processing';
 
   // Kutucuklar gerçek veriden: seri cihazda, tekrar kartları ve son test sunucudan gelir.
   const streak = useQuery({ queryKey: ['streak'], queryFn: currentStreak });
@@ -39,6 +41,8 @@ export default function TodayScreen() {
     useCallback(() => {
       void streak.refetch();
       void due.refetch();
+      // Oynatıcıdan dönünce kart kaldığın yeri göstersin.
+      void contQuery.refetch();
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []),
   );
@@ -48,8 +52,11 @@ export default function TodayScreen() {
   const streakDays = streak.data?.days ?? 0;
   /** Oynat düğmesi konu akışını atlayıp doğrudan oynatıcıyı (ses bulutu) açar. */
   const listen = () => {
-    if (!cont) return;
-    router.push({ pathname: '/oynatici', params: { docId: cont.docId, sectionId: cont.sectionId, docTitle: cont.docTitle, position: String(cont.position), count: String(cont.count) } });
+    if (!cont || !ready) return;
+    router.push({
+      pathname: '/oynatici',
+      params: { docId: cont.docId, sectionId: cont.sectionId, docTitle: cont.docTitle, position: String(cont.position), count: String(cont.count), start: String(Math.floor(cont.startSec)) },
+    });
   };
 
   return (
@@ -110,13 +117,15 @@ export default function TodayScreen() {
             <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/belge/[id]', params: { id: cont.docId } })}>
               <View style={[styles.continue, { backgroundColor: colors.inverse }]}>
                 <Text variant="overline" style={{ color: dark ? palette.nar : colors.onInverseSecondary }}>
-                  {cont.started ? 'DEVAM ET' : 'DİNLEMEYE BAŞLA'}
+                  {{ continue: 'DEVAM ET', next: 'SIRADAKİ BÖLÜM', start: 'DİNLEMEYE BAŞLA', processing: 'HAZIRLANIYOR' }[cont.state]}
                 </Text>
                 <Text variant="h2" style={{ color: colors.onInverse }}>
                   {cont.sectionTitle}
                 </Text>
-                <Text variant="caption" style={{ color: colors.onInverseSecondary }}>
-                  {cont.docTitle.split(' – ')[0]} · {cont.minutesLeft != null ? `${cont.minutesLeft} dk kaldı` : `Bölüm ${cont.position} / ${cont.count}`}
+                <Text variant="caption" style={{ color: colors.onInverseSecondary }} numberOfLines={1}>
+                  {cont.state === 'processing'
+                    ? 'Belgen başlıklara ayrılıyor, birazdan dinleyebilirsin'
+                    : `${cont.docTitle.split(' – ')[0]} · ${cont.minutesLeft != null ? `${cont.minutesLeft} dk ${cont.state === 'continue' ? 'kaldı' : ''}`.trim() : `Bölüm ${cont.position} / ${cont.count}`}`}
                 </Text>
                 <View style={styles.continueRow}>
                   <View style={{ flex: 1 }}>
@@ -124,10 +133,12 @@ export default function TodayScreen() {
                   </View>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Kaldığın yerden dinle"
+                    accessibilityLabel={cont.state === 'continue' ? 'Kaldığın yerden dinle' : 'Dinle'}
+                    accessibilityState={{ disabled: !ready }}
+                    disabled={!ready}
                     hitSlop={8}
                     onPress={listen}
-                    style={[styles.play, { backgroundColor: palette.nar }]}
+                    style={[styles.play, { backgroundColor: palette.nar, opacity: ready ? 1 : 0.4 }]}
                   >
                     <IconPlayerPlayFilled size={22} color={palette.beyaz} />
                   </Pressable>
