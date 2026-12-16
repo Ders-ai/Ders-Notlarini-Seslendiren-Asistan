@@ -40,6 +40,7 @@ services:
       ConnectionStrings__Redis: redis:6379
       # En az 32 karakter; tanımlanmazsa API açılışta "Jwt:Secret en az 32 karakter olmalıdır" hatasıyla durur
       Jwt__Secret: ${JWT_SECRET:-}
+      # Boş bırakılırsa seslendirme imajdaki Piper ile yapılır (ücretsiz, yerel, Türkçe)
       Tts__AzureApiKey: ${AZURE_SPEECH_KEY:-}
       Tts__AzureRegion: ${AZURE_SPEECH_REGION:-westeurope}
       Groq__ApiKey: ${GROQ_API_KEY:-}

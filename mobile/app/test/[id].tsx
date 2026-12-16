@@ -11,6 +11,7 @@ import { studyApi, useQuiz, useQuizQuota, useQuizHistory, type QuizAttemptResult
 import { VoiceCloud } from '@/components/brand/VoiceCloud';
 import { Button, Card, IconButton, Text } from '@/components/ui';
 import { ShareSheet, type ShareTarget } from '@/features/social/ShareSheet';
+import { recordActivity } from '@/lib/streak';
 import { usePlayerStore } from '@/store/player';
 import { fonts, palette, radius, spacing, useTheme } from '@/theme';
 
@@ -137,6 +138,7 @@ function Questions({ quiz, onDone }: { quiz: QuizDetailDto; onDone: (r: QuizAtte
         quiz.id,
         quiz.questions.map((x) => ({ questionId: x.id, selectedOptionIndex: answers[x.id] ?? -1 })),
       );
+      void recordActivity();
       qc.invalidateQueries({ queryKey: ['quizzes'] });
       qc.invalidateQueries({ queryKey: ['quizHistory', quiz.id] });
       onDone(r);

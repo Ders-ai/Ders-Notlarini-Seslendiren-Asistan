@@ -6,8 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, ActionSheetIOS, Alert, FlatList, Platform, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { mockSectionText } from '@/api/mockContent';
-import { socialApi, useFeed, useUnreadCount, type FeedFilter, type FeedItemDto } from '@/api/social';
+import { feedItemSpeechText, socialApi, useFeed, useUnreadCount, type FeedFilter, type FeedItemDto } from '@/api/social';
 import { Card, Chip, TAB_BAR_SPACE, Text } from '@/components/ui';
 import { FeedCard } from '@/features/social/FeedCard';
 import { usePlayerStore } from '@/store/player';
@@ -51,7 +50,12 @@ export default function FeedScreen() {
     Speech.stop();
     if (speaking === it.shareId) return setSpeaking(null);
     setSpeaking(it.shareId);
-    Speech.speak(`${it.title}. ${mockSectionText(it.title)}`, { language: 'tr-TR', rate, onDone: () => setSpeaking(null), onStopped: () => setSpeaking(null) });
+    feedItemSpeechText(it)
+      .then((text) => Speech.speak(text, { language: 'tr-TR', rate, onDone: () => setSpeaking(null), onStopped: () => setSpeaking(null) }))
+      .catch(() => {
+        setSpeaking(null);
+        Alert.alert('Dinlenemedi', 'İçerik alınamadı. Bağlantınızı kontrol edip tekrar deneyin.');
+      });
   }, [speaking, rate]);
 
   const more = useCallback((it: FeedItemDto) => {

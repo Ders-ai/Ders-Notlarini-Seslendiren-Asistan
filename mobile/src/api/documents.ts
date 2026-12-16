@@ -13,14 +13,23 @@ export type PickedFile = { uri: string; name: string; size: number; mimeType?: s
 
 const wait = (ms = 400) => new Promise((r) => setTimeout(r, ms));
 
+/** Dosya adından okunur başlık: uzantı atılır, alt çizgiler boşluk olur ("Vize_Notu.pdf" → "Vize Notu"). */
+export const niceTitle = (t: string) =>
+  t
+    .replace(/\.(pdf|docx?)$/i, '')
+    .replace(/[_]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim() || t;
+const withTitle = <T extends { title: string }>(d: T): T => ({ ...d, title: niceTitle(d.title) });
+
 // --- İstekler: src/SesliAsistan.API/Controllers/DocumentsController.cs ---
 const real = {
   async list(search?: string) {
     const res = await api.get<PagedResult<DocumentListItemDto>>('/documents', { params: { page: 1, pageSize: 50, search } });
-    return res.data.items;
+    return res.data.items.map(withTitle);
   },
   async get(id: string) {
-    return (await api.get<DocumentDetailDto>(`/documents/${id}`)).data;
+    return withTitle((await api.get<DocumentDetailDto>(`/documents/${id}`)).data);
   },
   async upload(file: PickedFile, onProgress: (p: number) => void) {
     const form = new FormData();
@@ -30,7 +39,7 @@ const real = {
       timeout: 120_000,
       onUploadProgress: (e) => e.total && onProgress(e.loaded / e.total),
     });
-    return res.data;
+    return withTitle(res.data);
   },
   async remove(id: string) {
     await api.delete(`/documents/${id}`);

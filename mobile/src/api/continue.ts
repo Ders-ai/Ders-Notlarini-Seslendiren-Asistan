@@ -16,10 +16,12 @@ export type ContinueInfo = {
   count: number;
   progress: number;
   minutesLeft: number | null;
+  /** false: bu belgede henüz dinleme yok; kart "Dinlemeye başla" olarak gösterilir. */
+  started: boolean;
 };
 type ProgressDto = { documentId: string; sectionId: string | null; positionSeconds: number; updatedAt: string };
 
-async function build(docId: string, sectionMatch: (title: string, id: string) => boolean, progress?: number, minutesLeft?: number | null): Promise<ContinueInfo | null> {
+async function build(docId: string, sectionMatch: (title: string, id: string) => boolean, progress?: number, minutesLeft?: number | null, started = true): Promise<ContinueInfo | null> {
   const doc = await documentsApi.get(docId);
   const flat = flatten(doc.sections);
   if (!flat.length) return null;
@@ -34,6 +36,7 @@ async function build(docId: string, sectionMatch: (title: string, id: string) =>
     count: flat.length,
     progress: progress ?? (i + 0.5) / flat.length,
     minutesLeft: minutesLeft ?? null,
+    started,
   };
 }
 
@@ -50,7 +53,11 @@ async function load(docs: DocumentListItemDto[]): Promise<ContinueInfo | null> {
     .map((r) => (r.status === 'fulfilled' ? r.value.data : null))
     .filter((p): p is ProgressDto => !!p && !!p.sectionId)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-  if (!latest) return null;
+  // Henüz dinleme yoksa en son yüklenen hazır belgenin ilk bölümü önerilir.
+  if (!latest) {
+    const newest = [...ready].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]!;
+    return build(newest.id, () => true, 0, null, false);
+  }
   return build(latest.documentId, (_t, id) => id === latest.sectionId);
 }
 

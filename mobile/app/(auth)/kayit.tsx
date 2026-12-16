@@ -30,8 +30,8 @@ export default function RegisterScreen() {
     setLoading(true);
     setFormError(null);
     try {
+      // Oturum açılınca koruma kuralları ana ekrana geçirir; bildirim izni ekranını oradan sekmeler açar.
       await signUp(name, email, password);
-      router.replace('/bildirim-izni');
     } catch (e) {
       const err = e instanceof ApiError ? e : null;
       if (err?.kind === 'conflict') setEmailError(err.message);

@@ -4,6 +4,7 @@ import { create } from 'zustand';
 
 import { learningApi, VOICES } from '@/api/learning';
 import { estimateSeconds, splitSentences } from '@/lib/sentences';
+import { recordActivity } from '@/lib/streak';
 import { buildPlan, estimateTiming, partAt, sentenceAt, type AudioPlan } from '@/lib/timing';
 
 /**
@@ -208,6 +209,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         if (st.mode === 'audio') seekMs(0);
       }
       set({ playing: true });
+      void recordActivity();
       if (get().mode === 'audio') {
         if (pendingSeekSec == null) audio?.play();
       } else speakCurrent();

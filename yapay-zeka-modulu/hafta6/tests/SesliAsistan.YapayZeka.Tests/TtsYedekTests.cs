@@ -73,6 +73,16 @@ public class TtsYedekTests
     }
 
     [Fact]
+    public async Task AzureAnahtariYoksaVePiperCalismazsa_SahteSeseDuser()
+    {
+        var (p, azure, piper, _) = Kur(azureAnahtar: false);
+        piper.Setup(a => a.SynthesizeAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<decimal>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new SaglayiciKullanilamazException("Piper", "Piper çalıştırılamadı."));
+        (await p.SynthesizeAsync("x", "v", 1m)).Should().Equal(AzureSes);
+        azure.Invocations.Should().HaveCount(1);
+    }
+
+    [Fact]
     public async Task AzureAnahtariYoksa_DogrudanPiperKullanilir()
     {
         var (p, azure, _, _) = Kur(azureAnahtar: false);

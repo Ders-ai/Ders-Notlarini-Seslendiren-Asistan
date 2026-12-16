@@ -10,6 +10,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { studyApi, useDeck, useDeckStats, useDue, type FlashcardDto } from '@/api/study';
 import { Button, IconButton, ProgressBar, Text } from '@/components/ui';
 import { dueLabel } from '@/features/study/DecksTab';
+import { recordActivity } from '@/lib/streak';
 import { ShareSheet, type ShareTarget } from '@/features/social/ShareSheet';
 import { usePlayerStore } from '@/store/player';
 import { fonts, palette, radius, spacing, useTheme } from '@/theme';
@@ -96,6 +97,7 @@ export default function DeckScreen() {
       if (again) result.current.reset++;
       else result.current.up++;
       studyApi.review(card.id, !again).catch(() => undefined);
+      void recordActivity();
     }
     const q = again ? [...queue, card] : queue;
     setQueue(q);

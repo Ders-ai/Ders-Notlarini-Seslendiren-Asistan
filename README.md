@@ -31,7 +31,8 @@ Bağımlılık yönü: `API → Business → DataAccess → Entities`
 
 Modüller Business'a başvurduğu için Business onları doğrudan çağırmaz: `IFlashcardContentGenerator` ve
 `ITitleAwareSummarizer` arayüzleri API'deki adaptörlerle modüllere bağlanır. Groq kullanılamazsa kartlar
-kural tabanlı üretilir. Piper ve Ollama yedekleri varsayılan olarak kapalıdır (`Piper:Enabled`, `Ollama:Enabled`).
+kural tabanlı üretilir. Azure anahtarı yoksa seslendirme Piper ile yapılır (varsayılan açık, `Piper:Enabled`); Piper
+bu makinede kurulu değilse sahte sese düşülür. Ollama yedeği varsayılan olarak kapalıdır (`Ollama:Enabled`).
 
 ## Çalıştırma
 
@@ -56,7 +57,9 @@ docker compose up --build                  # API: http://localhost:5180  ·  sa�
   (`ASPNETCORE_ENVIRONMENT=Development docker compose up` ile açılabilir).
 - Yüklenen belgeler, sesler, kota ve kart düzeltme kayıtları `storage` biriminde kalıcıdır.
 - API, PostgreSQL sağlık kontrolünü geçmeden başlatılmaz.
-- Azure / Groq / Expo anahtarları `.env` dosyasından okunur; boş bırakılırsa sahte ses ve kural tabanlı
+- Docker imajında Piper ve Türkçe ses modeli (`tr_TR-dfki-medium`) hazırdır: Azure anahtarı olmadan gerçek Türkçe
+  ses üretilir. Model ilk derlemede Hugging Face'ten indirilir (yaklaşık 60 MB).
+- Azure / Groq / Expo anahtarları `.env` dosyasından okunur; boş bırakılırsa Piper sesi ve kural tabanlı
   kart/test üretimi kullanılır.
 - İmaja Speech SDK'nın istediği `libssl3` ve `libasound2` paketleri eklidir (okunan cümle zamanlaması).
 
@@ -87,11 +90,12 @@ değişkeni (`:` yerine `__`, ör. `Groq__ApiKey`) ile verilir.
 | `ConnectionStrings:Postgres` | Evet | PostgreSQL bağlantısı |
 | `ConnectionStrings:Redis` | Hayır | Boşsa bellek içi önbellek |
 | `Jwt:Secret` | Evet | En az 32 karakter; ses bağlantılarının imzası da bundan türetilir |
-| `Tts:AzureApiKey`, `Tts:AzureRegion` | Hayır | Boşsa sahte ses (geliştirme) ya da Piper |
+| `Tts:AzureApiKey`, `Tts:AzureRegion` | Hayır | Boşsa Piper; Piper da yoksa sahte ses (geliştirme) |
 | `Groq:ApiKey` | Hayır | Boşsa test soruları ve kartlar kural tabanlı üretilir; model `Groq:Model` |
 | `ExpoPush:AccessToken` | Hayır | Expo "push security" açıksa |
 | `ReviewReminder:Enabled`, `ReviewReminder:HourUtc` | Hayır | Günlük tekrar hatırlatması (varsayılan açık, 16 UTC) |
-| `Piper:Enabled`, `Ollama:Enabled` | Hayır | Yerel yedek sağlayıcılar (varsayılan kapalı) |
+| `Piper:Enabled`, `Piper:ModelPath` | Hayır | Yerel Türkçe seslendirme (varsayılan açık; model `models/tr_TR-dfki-medium.onnx`) |
+| `Ollama:Enabled` | Hayır | Yerel soru üretme yedeği (varsayılan kapalı) |
 | `Kota:*` | Hayır | Azure karakter ve Groq istek kotası sınırları |
 
 Speech SDK (cümle zamanlaması) Linux sunucuda `libssl3` ve `libasound2` paketlerini ister; yoksa zamanlama ses
