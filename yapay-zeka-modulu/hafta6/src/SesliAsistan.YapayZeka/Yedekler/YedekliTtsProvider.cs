@@ -57,8 +57,19 @@ public class YedekliTtsProvider : ITtsProvider
     public async Task<byte[]> SynthesizeAsync(string ssml, string voice, decimal speed, CancellationToken ct = default)
     {
         // Azure anahtarı yoksa Azure sınıfı sessizce sahte ses döndürür; Piper varsa onu tercih et.
+        // Piper açık ama bu makinede kurulu değilse (ör. Docker dışında dotnet run) sahte sese düşülür.
         if (!_birincilYapilandirildi() && _yedekKullanilabilir())
-            return await _yedek.SynthesizeAsync(ssml, voice, speed, ct);
+        {
+            try
+            {
+                return await _yedek.SynthesizeAsync(ssml, voice, speed, ct);
+            }
+            catch (SaglayiciKullanilamazException ex)
+            {
+                _logger.LogWarning(ex, "Piper çalıştırılamadı ve Azure anahtarı yok; sahte ses kullanılıyor.");
+                return await _birincil.SynthesizeAsync(ssml, voice, speed, ct);
+            }
+        }
 
         if (!BirincilBeklemede)
         {

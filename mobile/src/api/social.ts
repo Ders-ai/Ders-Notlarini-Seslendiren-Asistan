@@ -5,6 +5,7 @@ import { useAuthStore } from '@/store/auth';
 
 import { api } from './client';
 import { apiConfig } from './config';
+import { mockSectionText } from './mockContent';
 
 /**
  * FG-7 Sosyal: paylaşım, akış, arkadaşlar, gruplar, bildirimler + FG-8 şikâyet.
@@ -346,6 +347,26 @@ const knownGroups = {
 };
 
 export const socialApi = apiConfig.useMock ? mock : real;
+
+/**
+ * Akıştaki "Dinle" düğmesinin okuyacağı metin. Gerçek modda paylaşılan içeriğin kendisi alınır:
+ * özette özet metni, destede kartların ön ve arka yüzü, testte sorular ve şıkları.
+ */
+export async function feedItemSpeechText(item: FeedItemDto): Promise<string> {
+  if (apiConfig.useMock) return `${item.title}. ${mockSectionText(item.title)}`;
+  if (item.contentType === ContentType.Summary) {
+    const { data } = await api.get<{ content: string }>(`/summaries/${item.contentId}`);
+    return `${item.title}. ${data.content}`;
+  }
+  if (item.contentType === ContentType.FlashcardDeck) {
+    const { data } = await api.get<{ cards: { front: string; back: string; orderIndex: number }[] }>(`/flashcard-decks/${item.contentId}`);
+    const cards = [...data.cards].sort((a, b) => a.orderIndex - b.orderIndex);
+    return [item.title, ...cards.map((c) => `${c.front}. ${c.back}`)].join('. ');
+  }
+  const { data } = await api.get<{ questions: { questionText: string; options: string[]; orderIndex: number }[] }>(`/quizzes/${item.contentId}`);
+  const questions = [...data.questions].sort((a, b) => a.orderIndex - b.orderIndex);
+  return [item.title, ...questions.map((q, i) => `Soru ${i + 1}. ${q.questionText} ${q.options.map((o, k) => `${'ABCD'[k]}, ${o}`).join('. ')}`)].join('. ');
+}
 
 // ------------------------------------------------------------------ hook'lar
 export const useFeed = (filter: FeedFilter) =>
