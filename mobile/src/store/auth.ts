@@ -3,7 +3,8 @@ import { create } from 'zustand';
 import { Alert } from 'react-native';
 
 import { ApiError, authApi } from '@/api/auth';
-import { setSessionHandlers } from '@/api/client';
+import { api, setSessionHandlers } from '@/api/client';
+import { apiConfig } from '@/api/config';
 import { tokenStorage } from '@/api/tokenStorage';
 import { takeDeviceToken } from '@/lib/notifications';
 import type { AuthResponse, UserDto } from '@/types/api';
@@ -35,6 +36,22 @@ async function persist(res: AuthResponse) {
   await SecureStore.setItemAsync(USER_KEY, JSON.stringify(res.user));
 }
 
+/**
+ * Kayıtlı oturumun sunucuda hâlâ geçerli olduğunu doğrular (GET users/me). Hesap silinmiş ya da veritabanı
+ * sıfırlanmışsa (404) oturum kapatılıp giriş ekranına dönülür; anahtar geçersizse (401) yenileme denenir,
+ * o da olmazsa oturum zaten kapanır. İnternet yoksa oturum korunur (çevrimdışı dinleme için).
+ */
+async function verifySession() {
+  if (apiConfig.useMock) return;
+  try {
+    const { data } = await api.get<UserDto>('/users/me');
+    await useAuthStore.getState().setUser(data);
+  } catch (e) {
+    const status = (e as { response?: { status?: number } }).response?.status;
+    if (status === 404 && useAuthStore.getState().status === 'signedIn') await useAuthStore.getState().clearSession();
+  }
+}
+
 export const useAuthStore = create<AuthState>((set) => ({
   status: 'loading',
   user: null,
@@ -46,6 +63,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       const [token, raw, admin] = await Promise.all([tokenStorage.getAccessToken(), SecureStore.getItemAsync(USER_KEY), SecureStore.getItemAsync(ADMIN_KEY)]);
       const user = raw ? (JSON.parse(raw) as UserDto) : null;
       set(token && user ? { status: 'signedIn', user, adminMode: admin === '1' && user.role === 'Admin' } : { status: 'signedOut', user: null, adminMode: false });
+      if (token && user) void verifySession();
     } catch {
       set({ status: 'signedOut', user: null });
     }

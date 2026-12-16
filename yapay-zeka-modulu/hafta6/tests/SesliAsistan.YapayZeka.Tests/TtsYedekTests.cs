@@ -125,6 +125,14 @@ public class TtsYedekTests
     }
 
     [Fact]
+    public void FfmpegArgumanlari_SesYuksekliginiDengeler()
+    {
+        var a = PiperTtsProvider.FfmpegArgumanlari("ses.wav", "ses.mp3");
+        a.Should().ContainInOrder("-i", "ses.wav", "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-codec:a", "libmp3lame");
+        a[^1].Should().Be("ses.mp3");
+    }
+
+    [Fact]
     public void SsmlDuzMetneCevrilir()
     {
         var ssml = SsmlBuilder.BuildSsml("Hücre & zar <önemli>", "tr-TR-EmelNeural", 1.25m);

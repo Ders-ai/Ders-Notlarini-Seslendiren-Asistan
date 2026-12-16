@@ -36,6 +36,17 @@ public class PiperTtsProvider : ITtsProvider
         };
     }
 
+    /// <summary>
+    /// Piper'ın WAV çıktısını MP3'e çevirir. Piper sesi kısık ürettiği için ses yüksekliği konuşma içerikleri için
+    /// önerilen seviyeye (-16 LUFS, en yüksek nokta -1,5 dB) dengelenir; telefonda Azure sesleriyle benzer yükseklikte çalar.
+    /// </summary>
+    internal static IReadOnlyList<string> FfmpegArgumanlari(string wavYolu, string mp3Yolu) => new[]
+    {
+        "-y", "-loglevel", "error", "-i", wavYolu,
+        "-af", "loudnorm=I=-16:TP=-1.5:LRA=11",
+        "-codec:a", "libmp3lame", "-b:a", "48k", "-ac", "1", "-ar", "24000", mp3Yolu
+    };
+
     public async Task<byte[]> SynthesizeAsync(string ssml, string voice, decimal speed, CancellationToken ct = default)
     {
         if (!Kullanilabilir)
@@ -68,7 +79,7 @@ public class PiperTtsProvider : ITtsProvider
                 try
                 {
                     var donusum = await _calistirici.CalistirAsync(_options.FfmpegPath,
-                        new[] { "-y", "-loglevel", "error", "-i", wavYolu, "-codec:a", "libmp3lame", "-b:a", "48k", "-ac", "1", "-ar", "24000", mp3Yolu },
+                        FfmpegArgumanlari(wavYolu, mp3Yolu),
                         null, zamanAsimi, ct);
                     if (donusum.CikisKodu == 0 && File.Exists(mp3Yolu))
                         return await File.ReadAllBytesAsync(mp3Yolu, ct);
