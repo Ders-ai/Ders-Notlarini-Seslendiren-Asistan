@@ -6,13 +6,14 @@ using SesliAsistan.YapayZeka.Hafta8;
 using SesliAsistan.YapayZeka.Hafta8.Ozet;
 using SesliAsistan.YapayZeka.Hafta9;
 using SesliAsistan.YapayZeka.Hafta9.Kartlar;
+using SesliAsistan.YapayZeka.Hafta9.Ozet;
 
 namespace SesliAsistan.API.YapayZeka;
 
 /// <summary>
 /// Yapay zekâ modüllerini (yapay-zeka-modulu/hafta6..hafta9) uygulamaya bağlar.
 /// Modüller Business katmanına başvurduğu için kayıt API katmanında yapılır; Business'taki
-/// IFlashcardContentGenerator ve ITitleAwareSummarizer arayüzleri buradaki adaptörlerle modüllere bağlanır.
+/// IFlashcardContentGenerator, ITitleAwareSummarizer ve IGenerativeSummarizer arayüzleri buradaki adaptörlerle modüllere bağlanır.
 /// </summary>
 public static class YapayZekaModulKaydi
 {
@@ -27,6 +28,7 @@ public static class YapayZekaModulKaydi
 
         services.AddScoped<IFlashcardContentGenerator, KaynakliKartUreticiAdaptoru>();
         services.AddSingleton<ITitleAwareSummarizer, BaslikliOzetleyiciAdaptoru>();
+        services.AddScoped<IGenerativeSummarizer, GroqOzetleyiciAdaptoru>();
         services.AddSingleton<IFlashcardCorrectionSink, KartDuzeltmeDeposuAdaptoru>();
         return services;
     }
@@ -57,6 +59,26 @@ public sealed class BaslikliOzetleyiciAdaptoru : ITitleAwareSummarizer
 
     public string Summarize(string text, string? title, SesliAsistan.Entities.Enums.SummaryLength length) =>
         _ozetleyici.Ozetle(text, title, length);
+}
+
+/// <summary>
+/// SummaryService'e kaynak alıntılı Groq özetini bağlar. Groq kullanılamazsa ya da cümlelerin çoğu uydurma
+/// kontrolünden geçemezse null döner; SummaryService de TextRank (paragraf ağırlıklı) özetini kullanır.
+/// </summary>
+public sealed class GroqOzetleyiciAdaptoru : IGenerativeSummarizer
+{
+    private readonly IGroqOzetServisi _servis;
+
+    public GroqOzetleyiciAdaptoru(IGroqOzetServisi servis) => _servis = servis;
+
+    public async Task<GeneratedSummary?> TrySummarizeAsync(string text, string? title,
+        SesliAsistan.Entities.Enums.SummaryLength length, CancellationToken ct = default)
+    {
+        var sonuc = await _servis.OzetleAsync(text, title, length, ct);
+        return sonuc.Kaynak == OzetKaynagiTuru.Groq && !string.IsNullOrWhiteSpace(sonuc.Metin)
+            ? new GeneratedSummary(sonuc.Metin, "Groq")
+            : null;
+    }
 }
 
 /// <summary>

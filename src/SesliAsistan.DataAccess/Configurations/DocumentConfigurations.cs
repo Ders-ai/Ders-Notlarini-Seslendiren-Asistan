@@ -69,6 +69,10 @@ public class SummaryConfiguration : IEntityTypeConfiguration<Summary>
         b.ToTable("summaries");
         b.Property(x => x.Length).HasConversion<string>().HasMaxLength(20);
         b.Property(x => x.Privacy).HasConversion<string>().HasMaxLength(20);
+        b.Property(x => x.SourceHash).HasMaxLength(64);
+        b.Property(x => x.Source).HasMaxLength(20);
+        // Yapay zekâ özeti önbelleği: aynı kullanıcı, bölüm, uzunluk ve bölüm metni
+        b.HasIndex(x => new { x.OwnerId, x.SectionId, x.Length, x.SourceHash });
         b.HasOne(x => x.Document).WithMany().HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.Cascade);
         b.HasOne(x => x.Owner).WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
     }

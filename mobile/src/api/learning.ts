@@ -25,6 +25,8 @@ export const VOICES: VoiceDto[] = [
 ];
 export const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const LENGTH_CODE: Record<SummaryLength, number> = { Short: 1, Medium: 2, Detailed: 3 };
+/** Sunucu özeti Groq ile hazırlarken (uzun bölümde parça parça) bir dakikaya kadar sürebilir. */
+export const SUMMARY_TIMEOUT_MS = 60_000;
 /** TextRank özet oranları (FG-4): kısa %10, orta %20, detaylı %35. */
 export const SUMMARY_RATIO: Record<SummaryLength, number> = { Short: 0.1, Medium: 0.2, Detailed: 0.35 };
 
@@ -74,6 +76,10 @@ const mock = {
   async audioPlan(_docId: string, sectionId: string, _voice: string, _speed: number, _follow?: PlanFollower): Promise<AudioPlan | null> {
     return offlineStore.planFor(sectionId);
   },
+  /** Örnek veride sunucu sesi yok: null döner, özet ekranı cihazın Türkçe sesine (expo-speech) düşer. */
+  async summaryAudio(_summaryId: string, _voice?: string): Promise<AudioResultDto | null> {
+    return null;
+  },
   async saveProgress(_docId: string, _sectionId: string, _seconds: number) {},
   async updatePreferences(_voice: string, _speed: number) {
     await wait(300);
@@ -85,11 +91,18 @@ const real = {
   section: async (docId: string, sectionId: string) => (await api.get<SectionContentDto>(`/documents/${docId}/sections/${sectionId}`)).data,
   // Backend enum'ları sayı bekler/döner: Short = 1, Medium = 2, Detailed = 3.
   summary: async (docId: string, sectionId: string, length: SummaryLength) => {
-    const { data } = await api.post<Omit<SummaryDto, 'length'> & { length: number | SummaryLength }>(`/documents/${docId}/sections/${sectionId}/summary`, {
-      length: LENGTH_CODE[length],
-    });
+    const { data } = await api.post<Omit<SummaryDto, 'length'> & { length: number | SummaryLength }>(
+      `/documents/${docId}/sections/${sectionId}/summary`,
+      { length: LENGTH_CODE[length] },
+      { timeout: SUMMARY_TIMEOUT_MS },
+    );
     const back = (Object.keys(LENGTH_CODE) as SummaryLength[]).find((k) => LENGTH_CODE[k] === data.length) ?? length;
     return { ...data, length: typeof data.length === 'string' ? data.length : back } as SummaryDto;
+  },
+  /** GET /summaries/{id}/audio: özetin sunucuda (Piper/Azure) seslendirilmiş hâli. Hız oynatıcıda uygulanır. */
+  summaryAudio: async (summaryId: string, voice?: string): Promise<AudioResultDto | null> => {
+    const { data } = await api.get<AudioResultDto>(`/summaries/${summaryId}/audio`, { params: { voice, speed: 1 }, timeout: 60_000 });
+    return data?.url ? { ...data, url: toAbs(data.url) } : null;
   },
   audio: async (docId: string, sectionId: string, voice: string, speed: number) =>
     (await api.get<SectionAudioDto>(`/documents/${docId}/sections/${sectionId}/audio`, { params: { voice, speed } })).data,

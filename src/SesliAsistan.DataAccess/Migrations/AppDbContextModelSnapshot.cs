@@ -938,6 +938,17 @@ namespace SesliAsistan.DataAccess.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<Guid?>("SectionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Source")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("SourceHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -945,7 +956,7 @@ namespace SesliAsistan.DataAccess.Migrations
 
                     b.HasIndex("DocumentId");
 
-                    b.HasIndex("OwnerId");
+                    b.HasIndex("OwnerId", "SectionId", "Length", "SourceHash");
 
                     b.ToTable("summaries", (string)null);
                 });

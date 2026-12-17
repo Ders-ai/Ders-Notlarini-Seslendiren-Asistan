@@ -140,6 +140,19 @@ public interface ITitleAwareSummarizer
     string Summarize(string text, string? title, SummaryLength length);
 }
 
+/// <param name="Content">Dinlenecek özet metni.</param>
+/// <param name="Source">Özeti üreten yöntem (ör. "Groq"); özet kaydına yazılır.</param>
+public record GeneratedSummary(string Content, string Source);
+
+/// <summary>
+/// Üretken yapay zekâ ile bölüm özeti (ör. kaynak alıntılı Groq özeti). Kullanılamadığında ya da güvenilir özet
+/// üretemediğinde null döner, hata atmaz; SummaryService o zaman TextRank özetini kullanır.
+/// </summary>
+public interface IGenerativeSummarizer
+{
+    Task<GeneratedSummary?> TrySummarizeAsync(string text, string? title, SummaryLength length, CancellationToken ct = default);
+}
+
 /// <summary>Dış üreticiden gelen bilgi kartı. NeedsReview true ise mobilde "Düzenlemeniz önerilir" etiketi gösterilir.</summary>
 public record GeneratedFlashcard(string Front, string Back, bool NeedsReview);
 

@@ -39,6 +39,15 @@ public class Summary : BaseEntity
     public SummaryLength Length { get; set; }
     public string Content { get; set; } = null!;
     public PrivacyLevel Privacy { get; set; } = PrivacyLevel.Private;
+    /// <summary>Özetin üretildiği bölüm. Bu alan eklenmeden önceki kayıtlarda boş.</summary>
+    public Guid? SectionId { get; set; }
+    /// <summary>
+    /// Yapay zekâ özetinde bölüm metninin SHA-256 özeti (hex). Aynı bölüm, uzunluk ve metin için tekrar üretim
+    /// yapılmaz. TextRank yedeğiyle üretilen özette boştur: önbellek sayılmaz, bir sonraki istekte yapay zekâ yeniden denenir.
+    /// </summary>
+    public string? SourceHash { get; set; }
+    /// <summary>Özeti üreten yöntem: "Groq" ya da "TextRank". Eski kayıtlarda boş.</summary>
+    public string? Source { get; set; }
 }
 
 /// <summary>FG-6: Bilgi kartı destesi.</summary>

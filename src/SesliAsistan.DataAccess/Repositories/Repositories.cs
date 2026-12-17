@@ -161,6 +161,12 @@ public interface ISummaryRepository : IGenericRepository<Summary>
 {
     /// <summary>Aynı kullanıcının aynı belgede aynı uzunlukta ürettiği, metni birebir aynı özeti bulur.</summary>
     Task<Summary?> FindSameAsync(Guid ownerId, Guid documentId, SummaryLength length, string content, CancellationToken ct = default);
+
+    /// <summary>
+    /// Aynı kullanıcının aynı bölümden aynı uzunlukta, bölüm metni değişmeden (<paramref name="sourceHash"/>) ürettiği
+    /// yapay zekâ özetini bulur. Üretilen metin her seferinde farklı olabileceği için metne göre aranmaz.
+    /// </summary>
+    Task<Summary?> FindGeneratedAsync(Guid ownerId, Guid documentId, Guid sectionId, SummaryLength length, string sourceHash, CancellationToken ct = default);
 }
 
 public class SummaryRepository : GenericRepository<Summary>, ISummaryRepository
@@ -169,6 +175,12 @@ public class SummaryRepository : GenericRepository<Summary>, ISummaryRepository
 
     public Task<Summary?> FindSameAsync(Guid ownerId, Guid documentId, SummaryLength length, string content, CancellationToken ct = default) =>
         Set.Where(s => s.OwnerId == ownerId && s.DocumentId == documentId && s.Length == length && s.Content == content)
+           .OrderBy(s => s.CreatedAt)
+           .FirstOrDefaultAsync(ct);
+
+    public Task<Summary?> FindGeneratedAsync(Guid ownerId, Guid documentId, Guid sectionId, SummaryLength length, string sourceHash, CancellationToken ct = default) =>
+        Set.Where(s => s.OwnerId == ownerId && s.DocumentId == documentId && s.SectionId == sectionId &&
+                       s.Length == length && s.SourceHash == sourceHash)
            .OrderBy(s => s.CreatedAt)
            .FirstOrDefaultAsync(ct);
 }
