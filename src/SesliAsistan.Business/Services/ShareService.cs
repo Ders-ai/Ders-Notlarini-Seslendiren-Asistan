@@ -57,7 +57,7 @@ public class ShareService : IShareService
                 var summary = await _summaries.GetByIdAsync(request.ContentId, ct);
                 if (summary is null || summary.OwnerId != userId)
                     throw new NotFoundException("Paylaşılacak özet bulunamadı.");
-                title = $"Özet ({summary.Length})";
+                title = await SummaryTitleAsync(summary, ct);
                 itemCount = 0; // akışla aynı: özetlerde öğe sayısı 0
                 break;
 
@@ -283,5 +283,24 @@ public class ShareService : IShareService
 
         await _uow.SaveChangesAsync(ct);
         return new CopyShareResultDto(newId, share.ContentType, "İçerik başarıyla kütüphanenize kopyalandı.");
+    }
+
+    /// <summary>Akışta görünen özet başlığı: "Bölüm adı · Orta özet" (bölüm yoksa belge adı).</summary>
+    private async Task<string> SummaryTitleAsync(Summary summary, CancellationToken ct)
+    {
+        var lengthLabel = summary.Length switch
+        {
+            SummaryLength.Short => "Kısa özet",
+            SummaryLength.Detailed => "Detaylı özet",
+            _ => "Orta özet"
+        };
+
+        var own = _summaries.Query().Where(s => s.Id == summary.Id);
+        string? sectionTitle = summary.SectionId is Guid sectionId
+            ? await own.SelectMany(s => s.Document.Sections).Where(x => x.Id == sectionId).Select(x => x.Title).FirstOrDefaultAsync(ct)
+            : null;
+        var name = sectionTitle ?? await own.Select(s => s.Document.Title).FirstOrDefaultAsync(ct) ?? "Özet";
+        var title = $"{name.Trim()} · {lengthLabel}";
+        return title.Length <= 200 ? title : title[..200];
     }
 }
