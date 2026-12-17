@@ -39,17 +39,9 @@ public class KatiGroqSoruUretici : IQuizGenerator
         if (string.IsNullOrWhiteSpace(_options.ApiKey))
             throw new SaglayiciKullanilamazException("Groq", "API anahtarı tanımlı değil.");
 
-        var govde = new
-        {
-            model = string.IsNullOrWhiteSpace(_options.Model) ? GroqOptions.DefaultModel : _options.Model,
-            messages = new[]
-            {
-                new { role = "system", content = SoruJson.SistemIstemi },
-                new { role = "user", content = SoruJson.KullaniciIstemi(metin, adet, haricTut) }
-            },
-            response_format = new { type = "json_object" },
-            temperature = 0.3
-        };
+        var govde = GroqIstek.Govde(
+            string.IsNullOrWhiteSpace(_options.Model) ? GroqOptions.DefaultModel : _options.Model,
+            SoruJson.SistemIstemi, SoruJson.KullaniciIstemi(GroqIstek.Kisalt(metin), adet, haricTut), 0.3);
 
         using var istek = new HttpRequestMessage(HttpMethod.Post, Adres) { Content = JsonContent.Create(govde) };
         istek.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _options.ApiKey);

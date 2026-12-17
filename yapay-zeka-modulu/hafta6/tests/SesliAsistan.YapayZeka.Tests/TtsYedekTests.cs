@@ -139,6 +139,16 @@ public class TtsYedekTests
         SsmlMetin.DuzMetin(ssml).Should().Be("Hücre & zar <önemli>");
     }
 
+    [Fact]
+    public void SsmlDuzMetin_NoktasizSlaytaDurakEkler_NormalParagrafiDegistirmez()
+    {
+        var satir = "Üretim Araçlarının Verilerini Kaydetmek ve Önleyici Bakım Adımlarını Dijital İkiz ile İzlemek";
+        var slayt = string.Join("\n", Enumerable.Repeat(satir, 8));
+        SsmlMetin.DuzMetin(slayt).Should().Be(string.Join(". ", Enumerable.Repeat(satir, 8)));
+
+        SsmlMetin.DuzMetin("Veri yapıları\nAnkara notlarında anlatılır.").Should().Be("Veri yapıları Ankara notlarında anlatılır.");
+    }
+
     private sealed class SahteCalistirici : IIslemCalistirici
     {
         public List<(string Program, IReadOnlyList<string> Arg, string? Girdi)> Cagrilar { get; } = new();

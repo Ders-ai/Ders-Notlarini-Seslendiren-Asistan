@@ -97,7 +97,7 @@ public class MockQuizGenerator : IQuizGenerator
 
         for (int i = 0; i < targetCount; i++)
         {
-            var sentence = sentences[i % sentences.Count];
+            var sentence = Regex.Replace(sentences[i % sentences.Count], @"\s+", " ");
             var words = sentence.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             var keyWord = words.Length > 0 ? words[0] : "Konu";
 

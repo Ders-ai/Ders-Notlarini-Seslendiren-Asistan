@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 namespace SesliAsistan.YapayZeka.Hafta9.Kartlar;
 
@@ -24,9 +25,9 @@ public static class KartIstemi
     public static readonly string SistemIstemi = $@"Sen Türkçe ders notlarından bilgi kartı hazırlayan bir eğitim asistanısın.
 KURALLAR:
 1. Yalnızca verilen bölüm metninden üret, dış bilgi ekleme. Metinde geçmeyen tanım, örnek, tarih, sayı ya da isim yazma.
-2. Ön yüz (front) en fazla {OnYuzKelimeSiniri} kelime olsun. Bir kavram adı ya da kısa bir soru yaz.
-3. Arka yüz (back) kavramın metne dayanan kısa açıklaması olsun.
-4. Her kartın quote alanına, arka yüzün dayandığı cümleyi bölüm metninden HARFİ HARFİNE kopyala. Alıntı zorunludur. Metinde birebir geçmeyen bir alıntı yazma.
+2. Ön yüz (front) en fazla {OnYuzKelimeSiniri} kelime olsun. Bir kavram adı ya da kısa bir soru yaz. Kavramı yalın hâlde yaz: ""dijitalleşmenin"" değil ""Dijitalleşme"".
+3. Arka yüz (back) kavramın metne dayanan kısa açıklaması olsun (en fazla 40 kelime). Metnin kendi kelimelerini kullan. Her kartın arka yüzü farklı olsun.
+4. Her kartın quote alanına, arka yüzün dayandığı cümleyi bölüm metninden HARFİ HARFİNE kopyala. Alıntı zorunludur. Metinde birebir geçmeyen bir alıntı yazma. Alıntı en fazla 25 kelime olsun, araya üç nokta koyma. Metin slayt gibi noktasızsa ilgili satırları kopyala.
 5. Metin bir kavram için yeterli bilgi içermiyorsa o kavram için kart üretme.
 6. Yalnızca Türkçe yaz.
 7. Yalnızca şu JSON biçiminde cevap ver, başka hiçbir şey yazma:
@@ -54,7 +55,27 @@ KURALLAR:
         }
         catch (JsonException)
         {
-            return [];
+            return TekTekCozumle(cevap);
         }
+    }
+
+    private static readonly Regex KartNesnesi = new(@"\{[^{}]*""front""[^{}]*\}", RegexOptions.Compiled);
+
+    /// <summary>Cevabın bir yeri bozuksa (yarım kalmış ya da hatalı kaçışlı) sağlam kartlar kurtarılır.</summary>
+    private static List<HamKart> TekTekCozumle(string cevap)
+    {
+        var sonuc = new List<HamKart>();
+        foreach (Match m in KartNesnesi.Matches(cevap))
+        {
+            try
+            {
+                if (JsonSerializer.Deserialize<HamKart>(m.Value) is { } kart) sonuc.Add(kart);
+            }
+            catch (JsonException)
+            {
+                // Bozuk kart atlanır
+            }
+        }
+        return sonuc;
     }
 }
