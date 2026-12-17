@@ -10,6 +10,7 @@ import { feedItemSpeechText, socialApi, useFeed, useUnreadCount, type FeedFilter
 import { Card, Chip, TAB_BAR_SPACE, Text } from '@/components/ui';
 import { FeedCard } from '@/features/social/FeedCard';
 import { usePlayerStore } from '@/store/player';
+import { speakText } from '@/lib/speak';
 import { fonts, palette, spacing, useTheme } from '@/theme';
 
 const FILTERS: { key: FeedFilter; label: string }[] = [
@@ -51,7 +52,7 @@ export default function FeedScreen() {
     if (speaking === it.shareId) return setSpeaking(null);
     setSpeaking(it.shareId);
     feedItemSpeechText(it)
-      .then((text) => Speech.speak(text, { language: 'tr-TR', rate, onDone: () => setSpeaking(null), onStopped: () => setSpeaking(null) }))
+      .then((text) => speakText(text, { language: 'tr-TR', rate, onDone: () => setSpeaking(null), onStopped: () => setSpeaking(null) }))
       .catch(() => {
         setSpeaking(null);
         Alert.alert('Dinlenemedi', 'İçerik alınamadı. Bağlantınızı kontrol edip tekrar deneyin.');

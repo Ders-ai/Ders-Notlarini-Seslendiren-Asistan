@@ -266,7 +266,7 @@ const real = {
   decks: async () => (await api.get<FlashcardDeckListItemDto[]>('/flashcard-decks')).data,
   deck: async (id: string) => (await api.get<FlashcardDeckDto>(`/flashcard-decks/${id}`)).data,
   createDeck: async (documentId: string, sectionId: string, sectionTitle?: string) =>
-    (await api.post<FlashcardDeckDto>(`/documents/${documentId}/sections/${sectionId}/flashcards`, { title: sectionTitle ?? null })).data,
+    (await api.post<FlashcardDeckDto>(`/documents/${documentId}/sections/${sectionId}/flashcards`, { title: sectionTitle ?? null }, { timeout: 60_000 })).data, // yapay zekâ kartları 10 sn'yi bulabilir
   updateCard: async (_deckId: string, cardId: string, front: string, back: string) => (await api.put<FlashcardDto>(`/flashcards/${cardId}`, { front, back })).data,
   addCard: async (deckId: string, front: string, back: string) => (await api.post<FlashcardDto>(`/flashcard-decks/${deckId}/cards`, { front, back })).data,
   deleteCard: async (_deckId: string, cardId: string) => void (await api.delete(`/flashcards/${cardId}`)),
