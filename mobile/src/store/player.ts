@@ -23,6 +23,8 @@ type PlayerState = {
   index: number;
   playing: boolean;
   preparing: boolean;
+  /** Sıradaki ses parçası sunucuda hazırlanıyor; hazır olunca çalma kendiliğinden sürer. */
+  buffering: boolean;
   rate: number;
   voiceId: string;
   highlight: boolean;
@@ -35,7 +37,8 @@ type PlayerState = {
   play: () => void;
   pause: () => void;
   toggle: () => void;
-  seekSentence: (delta: number) => void;
+  /** Verilen saniye kadar ileri (+) ya da geri (-) sarar. */
+  skip: (delta: number) => void;
   /** Bölüm içinde verilen saniyeye gider. */
   seekSeconds: (sec: number) => void;
   setRate: (r: number) => void;
@@ -55,6 +58,10 @@ let plan: AudioPlan | null = null;
 let partIdx = 0;
 let pendingSeekSec: number | null = null;
 let modeSet = false;
+/** Henüz hazır olmayan ve beklenen parça. */
+let waiting: { part: number; sec: number } | null = null;
+/** Kalan parçaların takibi sonuçsuz bitti; oynata basılınca yeniden istenir. */
+let partsFailed = false;
 
 export const usePlayerStore = create<PlayerState>((set, get) => {
   const pitch = () => (get().voiceId === VOICES[1].id ? 0.85 : 1.05);
@@ -80,6 +87,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           stopTick();
         }
       },
+      onError: () => {
+        if (get().mode !== 'speech') return;
+        set({ playing: false });
+        stopTick();
+      },
     });
   };
   const estTotal = (sentences: string[], rate: number) => sentences.reduce((a, s) => a + estimateSeconds(s, rate), 0);
@@ -87,11 +99,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
 
   // ---------------------------------------------------------------- audio yolu
   const onStatus = (st: AudioStatus) => {
-    if (!plan) return;
+    if (!plan || waiting) return;
     if (st.isLoaded && pendingSeekSec != null) {
       const sec = pendingSeekSec;
       pendingSeekSec = null;
-      void audio?.seekTo(sec);
+      if (sec > 0) void audio?.seekTo(sec).catch(() => undefined);
       if (get().playing) audio?.play();
       return;
     }
@@ -109,24 +121,51 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
 
   const loadPart = (i: number, startSec: number) => {
     if (!plan) return;
+    const uri = plan.parts[i]!.uri;
+    if (!uri) {
+      // Parça sunucuda hazırlanıyor: hazır olunca applyPlan kaldığı yerden başlatır.
+      waiting = { part: i, sec: startSec };
+      audio?.pause();
+      set({ buffering: true });
+      return;
+    }
+    waiting = null;
+    if (get().buffering) set({ buffering: false });
     partIdx = i;
-    const source = { uri: plan.parts[i]!.uri };
+    const source = { uri };
     if (!audio) {
       audio = createAudioPlayer(source, { updateInterval: 200 });
       audio.addListener('playbackStatusUpdate', onStatus);
     } else audio.replace(source);
     audio.setPlaybackRate(get().rate);
     pendingSeekSec = startSec;
+    // Baştan başlıyorsa yüklenme olayını beklemeden çal; oynatıcı yükleme bitince kendisi başlar.
+    if (startSec === 0 && get().playing) audio.play();
+  };
+
+  /** Arka planda yeni parça hazır olunca güncel plan (null: kalan parçalar üretilemedi). */
+  const applyPlan = (p: AudioPlan | null) => {
+    if (!p) {
+      partsFailed = true;
+      if (waiting) {
+        stopTick();
+        set({ playing: false, buffering: false });
+      }
+      return;
+    }
+    plan = p;
+    set({ sentences: p.sentences, totalSec: p.totalMs / 1000 });
+    if (waiting && p.parts[waiting.part]?.uri) loadPart(waiting.part, waiting.sec);
   };
 
   const seekMs = (ms: number) => {
     if (!plan) return;
     const p = partAt(plan.partOffsets, ms);
-    const local = (ms - (plan.partOffsets[p] ?? 0)) / 1000;
-    if (p !== partIdx) loadPart(p, local);
+    const local = Math.max(0, ms - (plan.partOffsets[p] ?? 0)) / 1000;
+    if (p !== partIdx || waiting) loadPart(p, local);
     // Parça henüz yükleniyorsa konum yüklenince uygulanır (yoksa yükleme anındaki 0'a geri sarar).
     else if (pendingSeekSec != null) pendingSeekSec = local;
-    else void audio?.seekTo(local);
+    else void audio?.seekTo(local).catch(() => undefined);
     set({ index: sentenceAt(plan.starts, ms), elapsed: ms / 1000 });
   };
 
@@ -166,6 +205,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     index: 0,
     playing: false,
     preparing: false,
+    buffering: false,
     rate: 1.25,
     voiceId: VOICES[0].id,
     highlight: true,
@@ -179,7 +219,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       stopTick();
       const seq = ++loadSeq;
       lastText = text;
-      set({ docId, sectionId, title, sentences: splitSentences(text), index: 0, elapsed: 0, playing: false, preparing: true, error: null });
+      plan = null;
+      waiting = null;
+      pendingSeekSec = null;
+      partsFailed = false;
+      set({ docId, sectionId, title, sentences: splitSentences(text), index: 0, elapsed: 0, playing: false, preparing: true, buffering: false, error: null });
       // Kendi metni olmayan başlık (içerik alt başlıklarda): sessiz kalmak yerine açıkça söylenir.
       if (get().sentences.length === 0) {
         set({ preparing: false, totalSec: 0, error: 'Bu başlığın kendi metni yok. İçerik alt başlıklarda olabilir; konu akışından bir alt başlık ya da sıradaki bölümü seç.' });
@@ -193,8 +237,16 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       (async () => {
         const started = Date.now();
         let p: AudioPlan | null = null;
+        let early: AudioPlan | null = null;
         try {
-          p = await learningApi.audioPlan(docId, sectionId, get().voiceId, get().rate);
+          p = await learningApi.audioPlan(docId, sectionId, get().voiceId, get().rate, {
+            active: () => seq === loadSeq,
+            onUpdate: (next) => {
+              // İlk plan henüz uygulanmadıysa güncel olanı ona bırak.
+              if (plan) applyPlan(next);
+              else early = next ?? early;
+            },
+          });
         } catch {
           p = null; // Ses alınamazsa cihaz sesine düş; dinleme kesilmesin.
         }
@@ -205,6 +257,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         }
         await new Promise((r) => setTimeout(r, Math.max(0, 900 - (Date.now() - started))));
         if (seq !== loadSeq) return;
+        p = early ?? p;
         plan = p;
         if (p) {
           set({ mode: 'audio', sentences: p.sentences, totalSec: p.totalMs / 1000, preparing: false });
@@ -220,6 +273,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     play() {
       const st = get();
       if (st.preparing || st.sentences.length === 0) return;
+      // Beklenen parça üretilemeden kalmıştı: aynı yerden yeniden iste.
+      if (waiting && partsFailed && st.docId && st.sectionId) return get().load(st.docId, st.sectionId, st.title, lastText, st.elapsed);
       const total = st.mode === 'audio' ? st.totalSec : estTotal(st.sentences, st.rate);
       if (st.index >= st.sentences.length - 1 && st.elapsed >= total - 0.3) {
         set({ index: 0, elapsed: 0 });
@@ -228,7 +283,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       set({ playing: true });
       void recordActivity();
       if (get().mode === 'audio') {
-        if (pendingSeekSec == null) audio?.play();
+        if (!pendingSeekSec && !waiting) audio?.play();
       } else speakCurrent();
       startTick();
     },
@@ -242,10 +297,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       if (get().playing) get().pause();
       else get().play();
     },
-    seekSentence(delta) {
+    skip(delta) {
       const st = get();
-      const i = Math.max(0, Math.min(st.sentences.length - 1, st.index + delta));
-      if (st.mode === 'audio' && plan) return seekMs(plan.starts[i] ?? 0);
+      if (st.preparing || st.sentences.length === 0) return;
+      if (st.mode === 'audio') return st.seekSeconds(st.elapsed + delta);
+      // Cihaz sesi cümle ortasından başlayamaz: hedefe en yakın cümle başına gidilir, ileri tuşu yerinde saymaz.
+      let i = 0;
+      while (i < st.sentences.length - 1 && estAt(i + 1) <= st.elapsed + delta) i++;
+      if (delta > 0) i = Math.min(st.sentences.length - 1, Math.max(i, st.index + 1));
       set({ index: i, elapsed: estAt(i) });
       if (st.playing) speakCurrent();
     },

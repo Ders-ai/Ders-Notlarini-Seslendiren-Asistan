@@ -1,18 +1,23 @@
-import { IconChevronDown, IconDots, IconPlayerPauseFilled, IconPlayerPlayFilled, IconRotate, IconRotateClockwise } from '@tabler/icons-react-native';
+import { IconChevronDown, IconDots, IconPlayerPauseFilled, IconPlayerPlayFilled, IconRewindBackward10, IconRewindForward10 } from '@tabler/icons-react-native';
 import { useQuery } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { VOICES, learningApi } from '@/api/learning';
 import { VoiceCloud } from '@/components/brand/VoiceCloud';
 import { Card, IconButton, ProgressBar, Text } from '@/components/ui';
 import { PlayerMenuSheet, SLEEP_OPTIONS } from '@/features/player/PlayerMenuSheet';
+import { Transcript } from '@/features/player/Transcript';
 import { VoiceSpeedSheet } from '@/features/player/VoiceSpeedSheet';
 import { mmss } from '@/lib/sentences';
 import { playerTotal, usePlayerStore } from '@/store/player';
 import { palette, radius, spacing, useTheme } from '@/theme';
+
+const SKIP_SEC = 10;
+/** Metin büyükken ses bulutu küçülür, metne yer açılır. */
+const SMALL_CLOUD = 72;
 
 const fmtRate = (r: number) => `${String(r).replace('.', ',')}×`;
 
@@ -34,6 +39,10 @@ export default function PlayerScreen() {
   const [speedSheet, setSpeedSheet] = useState(false);
   const [menu, setMenu] = useState(false);
   const [sleep, setSleep] = useState(0);
+  // Metin yalnızca dokununca büyür/küçülür.
+  const [expanded, setExpanded] = useState(false);
+  const [bodyHeight, setBodyHeight] = useState(0);
+  const toggleText = useCallback(() => setExpanded((v) => !v), []);
   const sleepTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const section = useQuery({ queryKey: ['section', docId, sectionId], queryFn: () => learningApi.section(docId, sectionId) });
@@ -42,7 +51,7 @@ export default function PlayerScreen() {
     if (!section.data) return;
     // Aynı bölüm zaten çalıyorsa baştan başlatma.
     if (p.sectionId === sectionId && p.sentences.length) return;
-    p.load(docId, sectionId, section.data.title.replace(/^[\d.]+\s*/, ''), section.data.content, Number(start) || 0);
+    p.load(docId, sectionId, section.data.title.replace(/^(?:\d+(?:\.\d+)+[.)]?|\d+[.)])\s+/, ''), section.data.content, Number(start) || 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [section.data]);
 
@@ -57,9 +66,8 @@ export default function PlayerScreen() {
 
   const voice = VOICES.find((v) => v.id === p.voiceId) ?? VOICES[0];
   const cloud = Math.min(width * 0.62, height * 0.28, 280);
-  const prev = p.sentences[p.index - 1];
-  const cur = p.sentences[p.index];
-  const next = p.sentences[p.index + 1];
+  const showText = !p.error && !p.preparing;
+  const big = expanded && showText;
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: colors.background }]}>
@@ -82,12 +90,12 @@ export default function PlayerScreen() {
         </IconButton>
       </View>
 
-      <ScrollView overScrollMode="never" contentContainerStyle={styles.body}>
-        <VoiceCloud size={cloud} mode={p.playing ? 'speak' : 'calm'} />
+      <ScrollView overScrollMode="never" style={{ flex: 1 }} onLayout={(e) => setBodyHeight(e.nativeEvent.layout.height)} contentContainerStyle={styles.body}>
+        <VoiceCloud key={big ? 'small' : 'large'} size={big ? SMALL_CLOUD : cloud} dots={big ? 120 : undefined} mode={p.playing ? 'speak' : 'calm'} />
 
         <View style={[styles.pill, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <Text variant="caption" tone="secondary">
-            {p.preparing ? 'Ses hazırlanıyor…' : `${voice.name} ${p.playing ? 'okuyor' : 'duraklatıldı'} · ${fmtRate(p.rate)}`}
+            {p.preparing ? 'Ses hazırlanıyor…' : p.buffering ? 'Sıradaki parça hazırlanıyor…' : `${voice.name} ${p.playing ? 'okuyor' : 'duraklatıldı'} · ${fmtRate(p.rate)}`}
           </Text>
         </View>
         <Text variant="h2" align="center">
@@ -109,40 +117,27 @@ export default function PlayerScreen() {
         ) : p.preparing ? (
           <Card style={styles.prep}>
             <View style={styles.rowBetween}>
-              <Text variant="label">İlk parça birkaç saniye içinde</Text>
-              <Text variant="caption" tone="accent">
-                ~3 sn
-              </Text>
-            </View>
-            <View style={styles.parts}>
-              {[0, 1, 2, 3, 4, 5].map((i) => (
-                <View key={i} style={[styles.part, { backgroundColor: i === 0 ? palette.nar : i === 1 ? colors.border : colors.muted }]} />
-              ))}
+              <Text variant="label">İlk parça hazırlanıyor</Text>
+              <ActivityIndicator color={palette.nar} />
             </View>
             <Text variant="caption" tone="secondary">
-              Parça 1 / 6 · diğerleri sen dinlerken hazırlanır
+              Hazır olunca çalmaya başlar; uzun bölümlerin kalanı sen dinlerken hazırlanır.
             </Text>
           </Card>
         ) : (
-          <Card style={styles.transcript} accessibilityLiveRegion="polite">
-            {prev ? (
-              <Text variant="caption" tone="secondary" numberOfLines={2}>
-                …{prev}
-              </Text>
-            ) : null}
-            {cur ? (
-              <View style={p.highlight ? [styles.hl, { backgroundColor: colors.border }] : undefined}>
-                <Text variant="body">{cur}</Text>
-              </View>
-            ) : null}
-            {next ? (
-              <Text variant="caption" tone="secondary" numberOfLines={2}>
-                {next}
-              </Text>
-            ) : null}
-          </Card>
+          <Transcript
+            sentences={p.sentences}
+            index={p.index}
+            highlight={p.highlight}
+            expanded={expanded}
+            expandedHeight={Math.max(220, bodyHeight - SMALL_CLOUD - 150)}
+            onToggle={toggleText}
+          />
         )}
+      </ScrollView>
 
+      {/* Oynatma çubuğu kaydırma alanının dışında: metin büyüse de ekranın altında kalır. */}
+      <View style={styles.footer}>
         <View style={styles.progress}>
           <Text variant="caption" tone="secondary">
             {mmss(p.elapsed)}
@@ -159,8 +154,8 @@ export default function PlayerScreen() {
           <Pressable accessibilityRole="button" accessibilityLabel="Oynatma hızı" onPress={() => setSpeedSheet(true)} style={[styles.chip, { backgroundColor: colors.border }]}>
             <Text variant="caption">{fmtRate(p.rate)}</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Önceki cümle" hitSlop={8} onPress={() => p.seekSentence(-1)} disabled={p.preparing}>
-            <IconRotate size={26} strokeWidth={1.75} color={p.preparing ? colors.border : colors.text} />
+          <Pressable accessibilityRole="button" accessibilityLabel="10 saniye geri" hitSlop={8} onPress={() => p.skip(-SKIP_SEC)} disabled={p.preparing}>
+            <IconRewindBackward10 size={30} strokeWidth={1.75} color={p.preparing ? colors.border : colors.text} />
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -171,14 +166,14 @@ export default function PlayerScreen() {
           >
             {p.playing ? <IconPlayerPauseFilled size={28} color={palette.beyaz} /> : <IconPlayerPlayFilled size={28} color={palette.beyaz} />}
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Sonraki cümle" hitSlop={8} onPress={() => p.seekSentence(1)} disabled={p.preparing}>
-            <IconRotateClockwise size={26} strokeWidth={1.75} color={p.preparing ? colors.border : colors.text} />
+          <Pressable accessibilityRole="button" accessibilityLabel="10 saniye ileri" hitSlop={8} onPress={() => p.skip(SKIP_SEC)} disabled={p.preparing}>
+            <IconRewindForward10 size={30} strokeWidth={1.75} color={p.preparing ? colors.border : colors.text} />
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Ses seçimi" onPress={() => setSpeedSheet(true)} style={[styles.chip, { backgroundColor: colors.border }]}>
             <Text variant="caption">{voice.name}</Text>
           </Pressable>
         </View>
-      </ScrollView>
+      </View>
 
       <VoiceSpeedSheet visible={speedSheet} onClose={() => setSpeedSheet(false)} />
       <PlayerMenuSheet
@@ -198,12 +193,9 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.xl, paddingVertical: spacing.sm },
   body: { alignItems: 'center', paddingHorizontal: spacing.xl, paddingBottom: spacing.xl, gap: spacing.md },
   pill: { paddingHorizontal: spacing.md, height: 30, borderRadius: radius.chip, borderWidth: 1, justifyContent: 'center' },
-  transcript: { alignSelf: 'stretch', gap: spacing.sm },
-  hl: { borderRadius: 10, paddingHorizontal: spacing.sm, paddingVertical: 4, marginHorizontal: -spacing.sm },
+  footer: { paddingHorizontal: spacing.xl, paddingTop: spacing.sm, paddingBottom: spacing.md, gap: spacing.md },
   prep: { alignSelf: 'stretch', gap: spacing.md },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  parts: { flexDirection: 'row', gap: 6 },
-  part: { flex: 1, height: 6, borderRadius: 3 },
   progress: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, alignSelf: 'stretch' },
   controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', alignSelf: 'stretch', borderWidth: 1, borderRadius: 44, paddingHorizontal: spacing.md, height: 88 },
   chip: { minWidth: 58, height: 36, borderRadius: radius.chip, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.sm },

@@ -30,8 +30,18 @@ export const SUMMARY_RATIO: Record<SummaryLength, number> = { Short: 0.1, Medium
 
 const wait = (ms = 500) => new Promise((r) => setTimeout(r, ms));
 const toAbs = (u: string) => (/^https?:|^file:/.test(u) ? u : `${apiConfig.baseUrl}${u.startsWith('/') ? '' : '/'}${u}`);
-/** Parçaların hazırlanması için en fazla bu kadar beklenir; sonra tek dosyalı sese düşülür. */
-const PARTS_WAIT_MS = 45_000;
+/** İlk parçanın hazırlanması için en fazla bu kadar beklenir; sonra tek dosyalı sese düşülür. */
+const PARTS_WAIT_MS = 60_000;
+/** Kalan parçalarda bu süre boyunca yeni parça gelmezse üretim durmuş sayılır. */
+const PARTS_STALL_MS = 120_000;
+/** Sunucunun süre tahmini (TtsService ile aynı: saniyede 15 karakter); hazır olmayan parçada kullanılır. */
+const partEstimateMs = (chars: number) => Math.max(1, Math.round(chars / 15)) * 1000;
+
+/**
+ * Kalan parçaların takibi. İlk parça hazır olunca çalma başlar; yeni parça geldikçe onUpdate ile güncel plan verilir.
+ * null: kalan parçalar üretilemedi. active false dönünce (başka bölüme geçildi) sorgulama durur.
+ */
+export type PlanFollower = { active: () => boolean; onUpdate: (plan: AudioPlan | null) => void };
 
 
 function findNode(nodes: SectionNodeDto[], id: string): SectionNodeDto | null {
@@ -61,7 +71,7 @@ const mock = {
    * Bölümün çalınacak sesi. Örnek veride sunucu sesi yok: indirilmiş bir kopya da yoksa null döner,
    * oynatıcı da cihazın Türkçe sesine (expo-speech) düşer.
    */
-  async audioPlan(_docId: string, sectionId: string, _voice: string, _speed: number): Promise<AudioPlan | null> {
+  async audioPlan(_docId: string, sectionId: string, _voice: string, _speed: number, _follow?: PlanFollower): Promise<AudioPlan | null> {
     return offlineStore.planFor(sectionId);
   },
   async saveProgress(_docId: string, _sectionId: string, _seconds: number) {},
@@ -84,31 +94,43 @@ const real = {
   audio: async (docId: string, sectionId: string, voice: string, speed: number) =>
     (await api.get<SectionAudioDto>(`/documents/${docId}/sections/${sectionId}/audio`, { params: { voice, speed } })).data,
   /**
-   * Önce indirilmiş kopya (çevrimdışı), yoksa sunucudaki parçalı ses (GET .../audio/parts, hazır olana kadar
-   * 2 sn'de bir sorulur). Parçalar zamanında hazır olmazsa tek dosyalı sese (GET .../audio) düşülür.
+   * Önce indirilmiş kopya (çevrimdışı), yoksa sunucudaki parçalı ses (GET .../audio/parts). İlk parça hazır olunca
+   * plan döner, kalan parçalar 2 sn'de bir sorulup follow ile bildirilir (hazır olmayan parçanın uri'si boştur).
+   * İlk parça zamanında hazır olmazsa tek dosyalı sese (GET .../audio) düşülür.
    * Hız oynatıcıda uygulanır, ses 1.0 hızında istenir.
    */
-  async audioPlan(docId: string, sectionId: string, voice: string, _speed: number): Promise<AudioPlan | null> {
+  async audioPlan(docId: string, sectionId: string, voice: string, _speed: number, follow?: PlanFollower): Promise<AudioPlan | null> {
     const local = await offlineStore.planFor(sectionId);
     if (local) return local;
     const base = `/documents/${docId}/sections/${sectionId}`;
     const sentencesOf = async () => splitSentences((await api.get<SectionContentDto>(base)).data.content ?? '');
 
-    const parts = await waitForParts(base, voice).catch(() => null);
-    if (parts?.length) {
-      const groups = splitByParts(await sentencesOf(), parts.map((p) => p.characterCount));
-      const plan = await Promise.all(
-        parts.map(async (p, i) => {
-          const durationMs = Math.round((p.durationSeconds ?? 0) * 1000);
-          // Sunucu cümle zamanlaması (Azure kelime sınırları) varsa kullanılır, yoksa süreden tahmin edilir.
-          const timing = await api
-            .get<PartTiming>(`${base}/audio/parts/${p.index}/timing`, { params: { voice } })
-            .then((r) => (r.data.sentences?.length ? r.data : null))
-            .catch(() => null);
-          return { uri: toAbs(p.url!), durationMs: timing?.durationMs || durationMs, timing: timing ?? estimateTiming(groups[i] ?? [], durationMs) };
-        }),
-      );
-      return buildPlan(plan);
+    const first = await waitForFirstPart(base, voice).catch(() => null);
+    if (first) {
+      const groups = splitByParts(await sentencesOf(), first.map((p) => p.characterCount));
+      const ready = new Map<number, AudioPart>();
+      const toPlan = async (parts: ServerPartDto[]) => {
+        const list = await Promise.all(
+          parts.map(async (p, i): Promise<AudioPart> => {
+            const known = ready.get(p.index);
+            if (known) return known;
+            const durationMs = Math.round((p.durationSeconds ?? 0) * 1000) || partEstimateMs(p.characterCount);
+            if (!p.isReady || !p.url) return { uri: '', durationMs, timing: estimateTiming(groups[i] ?? [], durationMs) };
+            // Sunucu cümle zamanlaması (Azure kelime sınırları) varsa kullanılır, yoksa süreden tahmin edilir.
+            const timing = await api
+              .get<PartTiming>(`${base}/audio/parts/${p.index}/timing`, { params: { voice } })
+              .then((r) => (r.data.sentences?.length ? r.data : null))
+              .catch(() => null);
+            const part = { uri: toAbs(p.url), durationMs: timing?.durationMs || durationMs, timing: timing ?? estimateTiming(groups[i] ?? [], durationMs) };
+            ready.set(p.index, part);
+            return part;
+          }),
+        );
+        return buildPlan(list);
+      };
+      const plan = await toPlan(first);
+      if (follow && first.some((p) => !p.isReady)) void followParts(base, voice, first, toPlan, follow);
+      return plan;
     }
 
     const a = (await api.get<SectionAudioDto>(`${base}/audio`, { params: { voice, speed: 1 }, timeout: 60_000 })).data;
@@ -132,15 +154,50 @@ const real = {
   },
 };
 
-/** Tüm parçalar hazır olana kadar bekler; süre dolarsa null. */
-async function waitForParts(base: string, voice: string): Promise<ServerPartDto[] | null> {
+/** Parça durumları (sıralı). İlk parça istek içinde üretildiği için zaman aşımı uzundur. */
+async function fetchParts(base: string, voice: string): Promise<ServerPartDto[]> {
+  const { data } = await api.get<SectionAudioPartsDto>(`${base}/audio/parts`, { params: { voice, speed: 1 }, timeout: 60_000 });
+  return [...data.parts].sort((x, y) => x.index - y.index);
+}
+
+/** İlk parça hazır olana kadar bekler; süre dolarsa null. */
+async function waitForFirstPart(base: string, voice: string): Promise<ServerPartDto[] | null> {
   const deadline = Date.now() + PARTS_WAIT_MS;
   for (;;) {
-    const { data } = await api.get<SectionAudioPartsDto>(`${base}/audio/parts`, { params: { voice, speed: 1 } });
-    const ready = data.parts.every((p) => p.isReady && p.url);
-    if (data.isComplete && ready) return [...data.parts].sort((x, y) => x.index - y.index);
+    const parts = await fetchParts(base, voice);
+    if (parts[0]?.isReady && parts[0].url) return parts;
     if (Date.now() > deadline) return null;
     await wait(2000);
+  }
+}
+
+/** Kalan parçaları izler; her yeni parçada güncel planı bildirir. */
+async function followParts(
+  base: string,
+  voice: string,
+  initial: ServerPartDto[],
+  toPlan: (parts: ServerPartDto[]) => Promise<AudioPlan>,
+  follow: PlanFollower,
+) {
+  let count = initial.filter((p) => p.isReady).length;
+  let lastProgress = Date.now();
+  while (follow.active()) {
+    await wait(2000);
+    if (!follow.active()) return;
+    // Kısa bağlantı kopmaları dinlemeyi kesmez; bir sonraki turda yeniden sorulur.
+    const parts = await fetchParts(base, voice).catch(() => null);
+    const n = parts?.filter((p) => p.isReady).length ?? 0;
+    if (parts && n > count) {
+      count = n;
+      lastProgress = Date.now();
+      const plan = await toPlan(parts);
+      if (!follow.active()) return;
+      follow.onUpdate(plan);
+      if (n === parts.length) return;
+    } else if (Date.now() - lastProgress > PARTS_STALL_MS) {
+      follow.onUpdate(null);
+      return;
+    }
   }
 }
 

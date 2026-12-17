@@ -48,7 +48,7 @@ export default function SummaryScreen() {
       return;
     }
     setIndex(i);
-    Speech.speak(sentences[i], { language: 'tr-TR', rate, onDone: () => speakFrom(i + 1) });
+    Speech.speak(sentences[i], { language: 'tr-TR', rate, onDone: () => speakFrom(i + 1), onError: () => (setPlaying(false), setIndex(-1)) });
   };
 
   const toggle = () => {
