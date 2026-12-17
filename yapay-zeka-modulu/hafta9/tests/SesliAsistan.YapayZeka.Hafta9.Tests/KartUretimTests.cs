@@ -84,6 +84,38 @@ public class KartUretimTests
     }
 
     [Fact]
+    public async Task ArkaYuzMetindenUzaklasirsaAlintiYazilir_AyniArkaYuzTekrarlanmaz()
+    {
+        const string alinti = "Bağlı listede eleman ekleme ve silme işlemleri kolaydır.";
+        var model = new SahteModel(Json(
+            ("Ekleme", "Eleman ekleme ve silme işlemlerinin pratik, zahmetsiz gerçekleştirilmesi.", alinti),
+            ("Silme", "Eleman ekleme ve silme işlemlerinin pratik, zahmetsiz gerçekleştirilmesi.", alinti)));
+
+        var sonuc = await Servis(model).UretAsync(Belge, Bolum);
+
+        sonuc.Kaynak.Should().Be(KartUretimKaynagi.GenAI);
+        var kart = sonuc.Kartlar.Should().ContainSingle().Subject;
+        kart.Back.Should().Be(alinti);
+        kart.NeedsReview.Should().BeTrue();
+    }
+
+    [Fact]
+    public void AciklamaKelimeleriVeBuyukIHarfi_DisBilgiSayilmaz()
+    {
+        const string slayt = "İşlem Gücü Maliyeti\nVeri Saklama Maliyeti\nSon 10 yılda 50x azaldı";
+        new KartDogrulayici().Dogrula(
+            new HamKart("İşlem gücü maliyeti", "Son 10 yılda 50x azaldığı ifade edilen işlem gücü maliyetidir.", "Son 10 yılda 50x azaldı"), slayt)
+            .Should().Be(KartDogrulamaSonucu.Tamam);
+    }
+
+    [Fact]
+    public void BozukJson_SaglamKartlarKurtarilir()
+    {
+        var kartlar = KartIstemi.Cozumle("{\"cards\":[{\"front\":\"A\",\"back\":\"B\",\"quote\":\"C\"},{\"front\":\"D\",\"back\":\"yarım");
+        kartlar.Should().ContainSingle().Which.Front.Should().Be("A");
+    }
+
+    [Fact]
     public async Task OnYuzOnIkiKelimeSiniriniAsanKartReddedilir()
     {
         var onIki = "Bağlı listede bir elemana ulaşmak için listenin tam neresinden başlayarak gezmek gerekir?";

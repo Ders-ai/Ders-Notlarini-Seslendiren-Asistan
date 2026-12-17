@@ -94,24 +94,29 @@ public class KaynakliKartUretimServisi : IKaynakliKartUretimServisi
         try
         {
             var cevap = await _model.TamamlaAsync(KartIstemi.SistemIstemi,
-                KartIstemi.KullaniciIstemi(bolum.Baslik, bolum.Metin, adet), ct);
+                KartIstemi.KullaniciIstemi(bolum.Baslik, GroqIstek.Kisalt(bolum.Metin), adet), ct);
 
             var kartlar = new List<KaynakliKart>();
             var gorulen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var gorulenArka = new HashSet<string>(StringComparer.Ordinal);
             foreach (var ham in KartIstemi.Cozumle(cevap))
             {
                 var d = _dogrulayici.Dogrula(ham, bolum.Metin);
                 if (!d.Gecerli) { elenenler.Add(new ElenenKart(ham, d.Neden, d.Aciklama)); continue; }
                 var on = ham.Front!.Trim();
                 if (!gorulen.Add(on)) continue; // aynı ön yüz iki kez gelmesin
-                var alinti = ham.Quote!.Trim();
-                kartlar.Add(new KaynakliKart(on, $"{ham.Back!.Trim()}\n\nKaynak: “{alinti}”", alinti, false, kartlar.Count));
+                var alinti = TekSatir(ham.Quote!);
+                var arka = d.AlintiyiKullan ? alinti : TekSatir(ham.Back!);
+                if (!gorulenArka.Add(KartDogrulayici.Normalize(arka))) continue; // iki kartın arkası aynı olmasın
+                kartlar.Add(d.AlintiyiKullan
+                    ? new KaynakliKart(on, arka, alinti, true, kartlar.Count)
+                    : new KaynakliKart(on, $"{arka}\n\nKaynak: “{alinti}”", alinti, false, kartlar.Count));
                 if (kartlar.Count == adet) break;
             }
 
             if (elenenler.Count > 0)
                 _logger.LogInformation("{Model}: {Elenen} kart kaynak kısıtlama doğrulamasından geçemedi ({Nedenler}).",
-                    _model.Ad, elenenler.Count, string.Join(", ", elenenler.Select(e => e.Neden).Distinct()));
+                    _model.Ad, elenenler.Count, string.Join(", ", elenenler.Select(e => $"{e.Neden}: {e.Aciklama}").Distinct().Take(5)));
 
             if (kartlar.Count > 0)
                 return new KartUretimSonucu(kartlar, KartUretimKaynagi.GenAI, elenenler);
@@ -129,4 +134,8 @@ public class KaynakliKartUretimServisi : IKaynakliKartUretimServisi
             .ToList();
         return new KartUretimSonucu(yedek, KartUretimKaynagi.KuralTabanli, elenenler);
     }
+
+    /// <summary>PDF satır sonlarını temizler; kartta metin satır satır bölünmesin.</summary>
+    private static string TekSatir(string s) =>
+        string.Join(' ', s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 }
