@@ -99,6 +99,16 @@ export function GroupChat({ groupId, isOwner }: { groupId: string; isOwner: bool
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}>
       {q.isLoading ? (
         <ActivityIndicator color={palette.nar} style={{ marginTop: spacing.xl }} />
+      ) : rows.length === 0 ? (
+        // Boş durum ters çevrilmiş listenin dışında gösterilir (Android ters listede yazıyı ayna gibi çevirir).
+        <View style={styles.empty}>
+          <Text variant="h3" align="center">
+            Sohbeti başlat
+          </Text>
+          <Text tone="secondary" align="center">
+            Grubundaki herkes yazdığını anında görür. Çalışma planı yapın, soru sorun. 👋
+          </Text>
+        </View>
       ) : (
         <FlatList
           inverted
@@ -109,16 +119,6 @@ export function GroupChat({ groupId, isOwner }: { groupId: string; isOwner: bool
           onEndReachedThreshold={0.3}
           onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && void q.fetchNextPage()}
           ListFooterComponent={q.isFetchingNextPage ? <ActivityIndicator color={palette.nar} style={{ marginVertical: spacing.md }} /> : undefined}
-          ListEmptyComponent={
-            <View style={styles.empty}>
-              <Text variant="h3" align="center">
-                Sohbeti başlat
-              </Text>
-              <Text tone="secondary" align="center">
-                Grubundaki herkes yazdığını anında görür. Çalışma planı yapın, soru sorun. 👋
-              </Text>
-            </View>
-          }
           renderItem={({ item }) => <Bubble row={item} onLongPress={() => askDelete(item.m, item.mine)} />}
         />
       )}
@@ -192,7 +192,7 @@ const Bubble = memo(function Bubble({ row, onLongPress }: { row: Row; onLongPres
 
 const styles = StyleSheet.create({
   list: { paddingHorizontal: spacing.xl, paddingVertical: spacing.md, gap: 4, flexGrow: 1 },
-  empty: { flex: 1, justifyContent: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, transform: [{ scaleY: -1 }] },
+  empty: { flex: 1, justifyContent: 'center', gap: spacing.sm, paddingHorizontal: spacing.xl },
   row: { flexDirection: 'row', justifyContent: 'flex-start' },
   rowMine: { justifyContent: 'flex-end' },
   bubble: { maxWidth: '82%', borderRadius: 18, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, gap: 2 },
