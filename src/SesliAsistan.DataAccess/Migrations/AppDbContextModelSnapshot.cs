@@ -539,6 +539,38 @@ namespace SesliAsistan.DataAccess.Migrations
                     b.ToTable("group_members", (string)null);
                 });
 
+            modelBuilder.Entity("SesliAsistan.Entities.Entities.GroupMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SenderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SenderId");
+
+                    b.HasIndex("GroupId", "CreatedAt");
+
+                    b.ToTable("group_messages", (string)null);
+                });
+
             modelBuilder.Entity("SesliAsistan.Entities.Entities.ListeningProgress", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1226,6 +1258,25 @@ namespace SesliAsistan.DataAccess.Migrations
                     b.Navigation("Group");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("SesliAsistan.Entities.Entities.GroupMessage", b =>
+                {
+                    b.HasOne("SesliAsistan.Entities.Entities.StudyGroup", "Group")
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SesliAsistan.Entities.Entities.User", "Sender")
+                        .WithMany()
+                        .HasForeignKey("SenderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Group");
+
+                    b.Navigation("Sender");
                 });
 
             modelBuilder.Entity("SesliAsistan.Entities.Entities.ListeningProgress", b =>

@@ -34,6 +34,16 @@ public class GroupMember : BaseEntity
 }
 
 /// <summary>FG-7: Paylaşılan içerik (özet / kart destesi / test) — çok biçimli (polimorfik) referans.</summary>
+/// <summary>FG-7: Çalışma grubu içindeki sohbet mesajı.</summary>
+public class GroupMessage : BaseEntity
+{
+    public Guid GroupId { get; set; }
+    public StudyGroup Group { get; set; } = null!;
+    public Guid SenderId { get; set; }
+    public User Sender { get; set; } = null!;
+    public string Text { get; set; } = null!;
+}
+
 public class SharedContent : BaseEntity
 {
     public Guid OwnerId { get; set; }

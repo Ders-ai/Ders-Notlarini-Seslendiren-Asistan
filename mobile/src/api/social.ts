@@ -1,5 +1,4 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import * as SecureStore from 'expo-secure-store';
+import { useInfiniteQuery, useQuery, type InfiniteData } from '@tanstack/react-query';
 
 import { useAuthStore } from '@/store/auth';
 
@@ -9,7 +8,7 @@ import { mockSectionText } from './mockContent';
 
 /**
  * FG-7 Sosyal: paylaşım, akış, arkadaşlar, gruplar, bildirimler + FG-8 şikâyet.
- * Tipler backend'deki SocialDtos.cs (feature/hafta-6-backend) ile aynıdır; enum'lar sayı olarak gelir.
+ * Tipler backend'deki SocialDtos.cs ile aynıdır; enum'lar sayı olarak gelir.
  * "?" ile işaretli alanlar ekranın ihtiyacı olan ama backend'de henüz olmayan alanlardır (mock doldurur).
  */
 export const Privacy = { Private: 0, Friends: 1, Group: 2, Public: 3 } as const;
@@ -25,6 +24,10 @@ export type FriendListDto = { friends: FriendDto[]; pendingIncoming: FriendDto[]
 export type GroupMemberDto = { userId: string; fullName: string; role: number; joinedAt: string };
 export type GroupShare = { shareId: string; contentType: SharedContentType; title: string; owner: string; createdAt: string };
 export type StudyGroupDetailDto = { id: string; name: string; description: string | null; inviteCode: string; ownerId: string; isOwner: boolean; members: GroupMemberDto[]; shares?: GroupShare[] };
+/** Grup sohbeti (GroupsController · GET/POST groups/{id}/messages). Mesajlar eskiden yeniye gelir. */
+export type GroupMessageDto = { id: string; groupId: string; sender: { id: string; displayName: string }; text: string; createdAt: string; pending?: boolean };
+export type GroupMessagePageDto = { items: GroupMessageDto[]; hasMore: boolean };
+export const GROUP_MESSAGE_MAX = 2000;
 export type StudyGroupListItemDto = { id: string; name: string; description: string | null; memberCount: number; myRole: number; shareCount?: number };
 export type FeedItemDto = {
   shareId: string;
@@ -82,6 +85,14 @@ let friends: FriendDto[] = [
 const code = () => Array.from({ length: 8 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
 const member = (u: { id: string; name: string }, role = 0): GroupMemberDto => ({ userId: u.id, fullName: u.name, role, joinedAt: minsAgo(60 * 24 * 7) });
 const extra = (n: number) => Array.from({ length: n }, (_, i) => ({ userId: `x${i}`, fullName: `Üye ${i + 1}`, role: 0, joinedAt: minsAgo(60 * 24) }));
+
+const groupMessages: Record<string, GroupMessageDto[]> = {
+  'g-vy': [
+    { id: 'gm1', groupId: 'g-vy', sender: { id: people.yunus.id, displayName: people.yunus.name }, text: 'Yarın 3. bölümü birlikte dinleyelim mi?', createdAt: minsAgo(180) },
+    { id: 'gm2', groupId: 'g-vy', sender: { id: people.kerim.id, displayName: people.kerim.name }, text: 'Olur, ben İkili Arama Ağaçları destesini paylaştım, önce onu çalışalım.', createdAt: minsAgo(150) },
+    { id: 'gm3', groupId: 'g-vy', sender: { id: ME, displayName: 'Dilara Ertuğrul' }, text: 'Tamamdır, akşam testi de çözerim 👍', createdAt: minsAgo(30) },
+  ],
+};
 
 const groups: StudyGroupDetailDto[] = [
   {
@@ -233,6 +244,31 @@ const mock = {
     groups.push(ng);
     return ng;
   },
+  // --- Grup sohbeti ve paylaşımları
+  async groupMessages(groupId: string, before?: string | null): Promise<GroupMessagePageDto> {
+    await wait(250);
+    const all = (groupMessages[groupId] ??= []);
+    const older = before ? all.filter((m) => m.createdAt < before) : all;
+    const page = older.slice(-30);
+    return { items: page, hasMore: older.length > page.length };
+  },
+  async sendGroupMessage(groupId: string, text: string): Promise<GroupMessageDto> {
+    await wait(300);
+    const t = text.trim();
+    if (!t) throw new Error('Mesaj boş olamaz.');
+    const m = { id: uid(), groupId, sender: { id: ME, displayName: 'Dilara Ertuğrul' }, text: t, createdAt: new Date().toISOString() };
+    (groupMessages[groupId] ??= []).push(m);
+    return m;
+  },
+  async deleteGroupMessage(groupId: string, messageId: string) {
+    await wait(200);
+    groupMessages[groupId] = (groupMessages[groupId] ?? []).filter((m) => m.id !== messageId);
+  },
+  async groupShares(groupId: string): Promise<FeedItemDto[]> {
+    await wait(250);
+    const g = groups.find((x) => x.id === groupId);
+    return (g?.shares ?? []).map((sh) => ({ shareId: sh.shareId, contentType: sh.contentType, contentId: sh.shareId, title: sh.title, owner: { id: sh.owner, displayName: sh.owner }, visibility: Privacy.Group, itemCount: 0, createdAt: sh.createdAt }));
+  },
   async regenerateCode(id: string) {
     await wait(400);
     const g = groups.find((x) => x.id === id)!;
@@ -287,63 +323,30 @@ const real = {
   group: async (id: string) => (await api.get<StudyGroupDetailDto>(`/groups/${id}`)).data,
   createGroup: async (name: string, description?: string) => {
     const g = (await api.post<StudyGroupDetailDto>('/groups', { name, description })).data;
-    await knownGroups.add(g.id);
     return g;
   },
   join: async (inviteCode: string) => {
     const g = (await api.post<StudyGroupDetailDto>('/groups/join', { inviteCode: inviteCode.toUpperCase() })).data;
-    await knownGroups.add(g.id);
     return g;
   },
-  /**
-   * Backend'de "gruplarım" listesi (GET /groups) henüz yok. Kullanıcının oluşturduğu ve katıldığı grupların
-   * kimlikleri cihazda tutulur, her biri GET /groups/{id} ile açılır; erişimi biten grup listeden düşer.
-   */
-  async groups(): Promise<StudyGroupListItemDto[]> {
-    const ids = await knownGroups.list();
-    const res = await Promise.allSettled(ids.map((id) => api.get<StudyGroupDetailDto>(`/groups/${id}`)));
-    const out: StudyGroupListItemDto[] = [];
-    res.forEach((r, i) => {
-      if (r.status === 'fulfilled') {
-        const g = r.value.data;
-        out.push({ id: g.id, name: g.name, description: g.description, memberCount: g.members.length, myRole: g.isOwner ? 1 : 0 });
-      } else if ((r.reason as { response?: { status?: number } })?.response?.status === 404 || (r.reason as { response?: { status?: number } })?.response?.status === 403) {
-        void knownGroups.remove(ids[i]!);
-      }
-    });
-    return out;
-  },
+  /** "Gruplarım" (GET /groups): kullanıcının kurduğu ve katıldığı gruplar. */
+  groups: async () => (await api.get<StudyGroupListItemDto[]>('/groups')).data,
+  groupMessages: async (groupId: string, before?: string | null) =>
+    (await api.get<GroupMessagePageDto>(`/groups/${groupId}/messages`, { params: { before: before ?? undefined, limit: 30 } })).data,
+  sendGroupMessage: async (groupId: string, text: string) => (await api.post<GroupMessageDto>(`/groups/${groupId}/messages`, { text })).data,
+  deleteGroupMessage: async (groupId: string, messageId: string) => void (await api.delete(`/groups/${groupId}/messages/${messageId}`)),
+  groupShares: async (groupId: string) => (await api.get<FeedItemDto[]>(`/groups/${groupId}/shares`)).data,
   regenerateCode: async (id: string) => (await api.post<StudyGroupDetailDto>(`/groups/${id}/invite-code`)).data.inviteCode,
   async leave(id: string) {
     const me = useAuthStore.getState().user?.id;
     if (!me) throw new Error('Oturum bulunamadı.');
     await api.delete(`/groups/${id}/members/${me}`);
-    await knownGroups.remove(id);
   },
   async deleteGroup(id: string) {
     await api.delete(`/groups/${id}`);
-    await knownGroups.remove(id);
   },
   notifications: async () => (await api.get<NotificationDto[]>('/notifications')).data,
   markAllRead: async () => void (await api.put('/notifications/read')),
-};
-
-const GROUPS_KEY = 'dersai.groups';
-const knownGroups = {
-  async list(): Promise<string[]> {
-    try {
-      return JSON.parse((await SecureStore.getItemAsync(GROUPS_KEY)) ?? '[]') as string[];
-    } catch {
-      return [];
-    }
-  },
-  async add(id: string) {
-    const l = await knownGroups.list();
-    if (!l.includes(id)) await SecureStore.setItemAsync(GROUPS_KEY, JSON.stringify([id, ...l]));
-  },
-  async remove(id: string) {
-    await SecureStore.setItemAsync(GROUPS_KEY, JSON.stringify((await knownGroups.list()).filter((x) => x !== id)));
-  },
 };
 
 export const socialApi = apiConfig.useMock ? mock : real;
@@ -380,6 +383,38 @@ export const useFriends = () => useQuery({ queryKey: ['friends'], queryFn: socia
 export const useUserSearch = (q: string) => useQuery({ queryKey: ['userSearch', q], queryFn: () => socialApi.search(q), enabled: q.trim().length >= 2 });
 export const useGroups = () => useQuery({ queryKey: ['groups'], queryFn: socialApi.groups });
 export const useGroup = (id: string) => useQuery({ queryKey: ['group', id], queryFn: () => socialApi.group(id) });
+export const useGroupShares = (id: string) => useQuery({ queryKey: ['groupShares', id], queryFn: () => socialApi.groupShares(id) });
+
+/**
+ * Grup sohbeti. Her sayfa eskiden yeniye sıralıdır; ilk sayfa en yeni mesajlardır, sonraki sayfalar daha eskidir.
+ * Yeni mesajlar SignalR "groupMessage" olayıyla ilk sayfaya eklenir; bağlantı yoksa 15 sn'de bir yenilenir.
+ */
+export const groupMessagesKey = (groupId: string) => ['groupMessages', groupId] as const;
+export type GroupMessagesData = InfiniteData<GroupMessagePageDto, string | null>;
+export const useGroupMessages = (groupId: string) =>
+  useInfiniteQuery({
+    queryKey: groupMessagesKey(groupId),
+    queryFn: ({ pageParam }) => socialApi.groupMessages(groupId, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => (last.hasMore && last.items[0] ? last.items[0].createdAt : undefined),
+    refetchInterval: 15_000,
+  });
+
+/** Mesajı önbelleğe ekler (tekrarı ve aynı mesajın bekleyen kopyasını önler). */
+export function addGroupMessage(data: GroupMessagesData | undefined, m: GroupMessageDto, replaceId?: string): GroupMessagesData | undefined {
+  if (!data) return data;
+  const [first, ...rest] = data.pages;
+  if (!first) return data;
+  const exists = data.pages.some((p) => p.items.some((x) => x.id === m.id));
+  const items = first.items.filter((x) => x.id !== replaceId && x.id !== m.id);
+  if (exists && !replaceId) return data;
+  return { ...data, pages: [{ ...first, items: [...items, m].sort((a, b) => a.createdAt.localeCompare(b.createdAt)) }, ...rest] };
+}
+
+export function removeGroupMessage(data: GroupMessagesData | undefined, messageId: string): GroupMessagesData | undefined {
+  if (!data) return data;
+  return { ...data, pages: data.pages.map((p) => ({ ...p, items: p.items.filter((x) => x.id !== messageId) })) };
+}
 export const useNotifications = () => useQuery({ queryKey: ['notifications'], queryFn: socialApi.notifications, refetchInterval: 60_000 });
 export const useUnreadCount = () => {
   const n = useNotifications();

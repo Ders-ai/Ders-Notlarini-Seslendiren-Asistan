@@ -36,6 +36,7 @@ public static class BusinessServiceRegistration
         services.AddHttpClient<IPushSender, ExpoPushSender>(client => client.Timeout = TimeSpan.FromSeconds(15));
         // API katmanı SignalR uygulamasını kaydeder; kaydedilmezse bildirimler yalnızca veritabanına yazılır
         services.TryAddSingleton<INotificationPublisher>(NullNotificationPublisher.Instance);
+        services.TryAddSingleton<IGroupMessagePublisher>(NullGroupMessagePublisher.Instance);
         services.AddSingleton<IEmailSender, LoggerEmailSender>();
         services.AddSingleton<ITextRankSummarizer, SesliAsistan.Business.Speech.TextRankSummarizer>();
         services.AddSingleton<SesliAsistan.Business.Speech.IKeyTermExtractor, SesliAsistan.Business.Speech.KeyTermExtractor>();
@@ -71,6 +72,7 @@ public static class BusinessServiceRegistration
         services.AddScoped<IShareService, ShareService>();
         services.AddScoped<IFeedService, FeedService>();
         services.AddScoped<IStudyGroupService, StudyGroupService>();
+        services.AddScoped<IGroupMessageService, GroupMessageService>();
         services.AddScoped<INotificationService, NotificationService>();
         services.AddScoped<IPushNotificationDispatcher, PushNotificationDispatcher>();
         services.AddScoped<IDeviceService, DeviceService>();

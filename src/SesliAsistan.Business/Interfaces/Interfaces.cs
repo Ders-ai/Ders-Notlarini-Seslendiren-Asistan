@@ -297,6 +297,27 @@ public interface IStudyGroupService
     Task<StudyGroupDetailDto> RegenerateInviteCodeAsync(Guid currentUserId, Guid groupId, CancellationToken ct = default);
     /// <summary>Grup sahibi grubu siler; gruba yapılan paylaşımlar "Özel" düzeye çekilir.</summary>
     Task DeleteGroupAsync(Guid currentUserId, Guid groupId, CancellationToken ct = default);
+    /// <summary>Kullanıcının üye olduğu (ya da kurduğu) gruplar.</summary>
+    Task<IReadOnlyList<StudyGroupListItemDto>> GetMyGroupsAsync(Guid userId, CancellationToken ct = default);
+}
+
+/// <summary>FG-7: Grup içi sohbet ve gruba yapılan paylaşımlar. Yalnızca grup üyeleri erişebilir.</summary>
+public interface IGroupMessageService
+{
+    /// <summary>Mesajlar eskiden yeniye; before verilirse o andan önceki (daha eski) sayfa döner.</summary>
+    Task<GroupMessagePageDto> GetMessagesAsync(Guid userId, Guid groupId, DateTime? before, int limit, CancellationToken ct = default);
+    Task<GroupMessageDto> SendAsync(Guid userId, Guid groupId, SendGroupMessageRequest request, CancellationToken ct = default);
+    /// <summary>Mesajı gönderen ya da grup sahibi siler.</summary>
+    Task DeleteAsync(Guid userId, Guid groupId, Guid messageId, CancellationToken ct = default);
+    /// <summary>Gruba paylaşılan içerikler (en yeni önce; kaldırılanlar hariç).</summary>
+    Task<IReadOnlyList<FeedItemDto>> GetSharesAsync(Guid userId, Guid groupId, CancellationToken ct = default);
+}
+
+/// <summary>Yeni grup mesajını grubun bağlı üyelerine anlık iletir (API katmanında SignalR).</summary>
+public interface IGroupMessagePublisher
+{
+    Task PublishAsync(IReadOnlyCollection<Guid> memberIds, GroupMessageDto message, CancellationToken ct = default);
+    Task PublishDeletedAsync(IReadOnlyCollection<Guid> memberIds, Guid groupId, Guid messageId, CancellationToken ct = default);
 }
 
 public interface INotificationService
