@@ -198,6 +198,20 @@ public class StudyGroupService : IStudyGroupService
     }
 
     /// <summary>8 karakterlik, tahmin edilmesi zor ve benzersiz davet kodu üretir.</summary>
+    public async Task<IReadOnlyList<StudyGroupListItemDto>> GetMyGroupsAsync(Guid userId, CancellationToken ct = default)
+    {
+        var groups = await _groups.GetUserGroupsAsync(userId, ct);
+        return groups
+            .OrderBy(g => g.Name, StringComparer.Create(new System.Globalization.CultureInfo("tr-TR"), true))
+            .Select(g => new StudyGroupListItemDto(
+                g.Id,
+                g.Name,
+                g.Description,
+                g.Members.Count,
+                g.Members.First(m => m.UserId == userId).Role))
+            .ToList();
+    }
+
     private async Task<string> GenerateUniqueInviteCodeAsync(CancellationToken ct)
     {
         for (int attempt = 0; attempt < 5; attempt++)

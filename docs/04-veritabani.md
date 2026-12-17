@@ -3,7 +3,7 @@
 Gereksinim Analizi Dokümanındaki modüller esas alınarak ilişkisel bir model hazırlanmıştır. Model EF Core
 "Code-First" yaklaşımıyla kodlanmış; tablo adları, alan uzunlukları, indeksler ve ilişkiler
 `SesliAsistan.DataAccess/Configurations` altındaki Fluent API sınıflarında tanımlanmıştır.
-Veritabanı PostgreSQL 16'dır. Şu anki modelde **23 tablo** vardır.
+Veritabanı PostgreSQL 16'dır. Şu anki modelde **24 tablo** vardır.
 
 ## Modül Grupları
 
@@ -12,7 +12,7 @@ Veritabanı PostgreSQL 16'dır. Şu anki modelde **23 tablo** vardır.
 | Hesap | `users`, `refresh_tokens`, `password_reset_codes` | FG-1 |
 | Belge ve ses | `documents`, `document_sections` (konu ağacı), `audio_assets`, `listening_progress` | FG-2, FG-3, FG-5 |
 | Öğrenme içeriği | `summaries`, `flashcard_decks`, `flashcards`, `flashcard_corrections`, `flashcard_review_states`, `quizzes`, `quiz_questions`, `quiz_attempts` | FG-4, FG-6 |
-| İşbirlikçi ağ | `friendships`, `study_groups`, `group_members`, `shared_contents`, `notifications`, `device_tokens` | FG-7 |
+| İşbirlikçi ağ | `friendships`, `study_groups`, `group_members`, `group_messages` (grup sohbeti), `shared_contents`, `notifications`, `device_tokens` | FG-7 |
 | Yönetim | `content_reports`, `admin_actions` | FG-8 |
 
 ## ER Diyagramı
@@ -47,6 +47,8 @@ erDiagram
     users ||--o{ study_groups : "kurucu"
     study_groups ||--o{ group_members : "üye"
     users ||--o{ group_members : "katılır"
+    study_groups ||--o{ group_messages : "sohbet"
+    users ||--o{ group_messages : "yazar"
     users ||--o{ shared_contents : "paylaşır"
     study_groups |o--o{ shared_contents : "grup paylaşımı"
     shared_contents ||--o{ content_reports : "şikâyet"
@@ -212,6 +214,12 @@ erDiagram
         uuid UserId FK
         int Role "Member / Owner"
     }
+    group_messages {
+        uuid Id PK
+        uuid GroupId FK
+        uuid SenderId FK
+        string Text "en fazla 2000 karakter"
+    }
     shared_contents {
         uuid Id PK
         uuid OwnerId FK
@@ -291,6 +299,7 @@ erDiagram
 | `friendships` | (`RequesterId`, `AddresseeId`) benzersiz + kullanıcı çifti ifade indeksi | Çift kaydı engelleme |
 | `study_groups` | `InviteCode` (benzersiz) | Davet koduyla katılım |
 | `group_members` | (`GroupId`, `UserId`) benzersiz | Tekrarlı üyeliği engelleme |
+| `group_messages` | (`GroupId`, `CreatedAt`) | Grup sohbetini zamana göre sayfalama |
 | `shared_contents` | (`ContentType`, `ContentId`), (`Privacy`, `CreatedAt`) | Paylaşım arama ve akış sorgusu |
 | `notifications` | (`UserId`, `IsRead`) | Okunmamış bildirimler |
 | `device_tokens` | `Token` (benzersiz), `UserId` | Cihaz kaydı ve kullanıcının cihazlarına gönderim |

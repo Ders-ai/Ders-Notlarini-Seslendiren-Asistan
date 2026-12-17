@@ -21,6 +21,7 @@ builder.Services.AddYapayZekaModulleri(builder.Configuration); // Yapay zekâ mo
 builder.Services.AddControllers();
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<INotificationPublisher, SignalRNotificationPublisher>();
+builder.Services.AddSingleton<IGroupMessagePublisher, SignalRGroupMessagePublisher>();
 builder.Services.AddProblemDetails();
 builder.Services.AddJwtAuthentication(builder.Configuration);
 builder.Services.AddAppRateLimiting();

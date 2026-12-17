@@ -68,6 +68,19 @@ public class GroupMemberConfiguration : IEntityTypeConfiguration<GroupMember>
 }
 
 
+public class GroupMessageConfiguration : IEntityTypeConfiguration<GroupMessage>
+{
+    public void Configure(EntityTypeBuilder<GroupMessage> b)
+    {
+        b.ToTable("group_messages");
+        b.Property(x => x.Text).HasMaxLength(2000).IsRequired();
+        // Sohbet sayfalama: grubun mesajları zamana göre sıralı okunur
+        b.HasIndex(x => new { x.GroupId, x.CreatedAt });
+        b.HasOne(x => x.Group).WithMany().HasForeignKey(x => x.GroupId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(x => x.Sender).WithMany().HasForeignKey(x => x.SenderId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
 public class SharedContentConfiguration : IEntityTypeConfiguration<SharedContent>
 {
     public void Configure(EntityTypeBuilder<SharedContent> b)

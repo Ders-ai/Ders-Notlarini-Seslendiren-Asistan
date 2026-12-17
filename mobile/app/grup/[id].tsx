@@ -1,4 +1,4 @@
-import { IconChevronLeft, IconFileText, IconRefresh, IconShare, IconStack2, IconTarget } from '@tabler/icons-react-native';
+import { IconChevronLeft, IconRefresh, IconShare } from '@tabler/icons-react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -6,19 +6,27 @@ import { ActivityIndicator, Alert, Pressable, ScrollView, Share, StyleSheet, Vie
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { GROUP_MEMBER_LIMIT, socialApi, useGroup } from '@/api/social';
-import { Avatar, Button, Card, IconBox, IconButton, Text } from '@/components/ui';
-import { timeAgo } from '@/lib/time';
+import { Avatar, Button, Card, IconButton, Segmented, Text } from '@/components/ui';
+import { GroupChat } from '@/features/social/GroupChat';
+import { GroupShares } from '@/features/social/GroupShares';
 import { fonts, palette, radius, spacing, useTheme } from '@/theme';
 
-const SHOWN = 4;
+const SHOWN = 6;
+type Tab = 'chat' | 'shares' | 'info';
+const TABS: { key: Tab; label: string }[] = [
+  { key: 'chat', label: 'Sohbet' },
+  { key: 'shares', label: 'Paylaşımlar' },
+  { key: 'info', label: 'Grup' },
+];
 
-/** 5.7 · Grup sayfası: davet kodu (yalnızca sahibi yeniler), üyeler ve grup paylaşımları. */
+/** 5.7 · Grup sayfası: sohbet, gruba yapılan paylaşımlar ve grup bilgisi (davet kodu, üyeler). */
 export default function GroupScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors } = useTheme();
   const qc = useQueryClient();
   const g = useGroup(id);
   const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<Tab>('chat');
 
   if (!g.data)
     return (
@@ -94,110 +102,100 @@ export default function GroupScreen() {
     ]);
 
   return (
-    <SafeAreaView style={[styles.root, { backgroundColor: colors.background }]}>
+    <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={[styles.root, { backgroundColor: colors.background }]}>
       <View style={styles.header}>
         <IconButton label="Geri" onPress={() => router.back()}>
           <IconChevronLeft size={22} strokeWidth={1.75} color={colors.text} />
         </IconButton>
+        <View style={{ flex: 1 }}>
+          <Text variant="h3" numberOfLines={1}>
+            {d.name}
+          </Text>
+          <Text variant="caption" tone="secondary" numberOfLines={1}>
+            {d.members.length} üye · {d.members.slice(0, 3).map((m) => m.fullName.split(' ')[0]).join(', ')}
+            {d.members.length > 3 ? '…' : ''}
+          </Text>
+        </View>
       </View>
-      <ScrollView overScrollMode="never" contentContainerStyle={styles.body}>
-        <View style={{ gap: 4 }}>
-          <Text variant="h1">{d.name}</Text>
+      <View style={styles.tabs}>
+        <Segmented options={TABS} value={tab} onChange={setTab} />
+      </View>
+
+      {tab === 'chat' ? <GroupChat groupId={d.id} isOwner={d.isOwner} /> : null}
+      {tab === 'shares' ? <GroupShares groupId={d.id} groupName={d.name} /> : null}
+      {tab === 'info' ? (
+        <ScrollView overScrollMode="never" contentContainerStyle={styles.body}>
           <Text tone="secondary">
             {d.members.length} / {GROUP_MEMBER_LIMIT} üye · Sahibi: {d.isOwner ? 'sen' : (owner?.fullName ?? '-')}
           </Text>
-        </View>
 
-        <Card style={{ gap: spacing.md, backgroundColor: colors.inverse, borderColor: colors.inverse }}>
-          <Text variant="overline" style={{ color: colors.onInverseSecondary }}>
-            DAVET KODU
-          </Text>
-          <Text selectable accessibilityLabel={`Davet kodu ${d.inviteCode.split('').join(' ')}`} style={[styles.code, { color: colors.onInverse }]}>
-            {d.inviteCode}
-          </Text>
-          <View style={styles.codeActions}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => Share.share({ message: `DersAI'de "${d.name}" grubuna katıl! Davet kodu: ${d.inviteCode}` })}
-              style={[styles.codeBtn, { backgroundColor: colors.onInverse }]}
-            >
-              <IconShare size={16} color={colors.inverse} />
-              <Text variant="label" style={{ color: colors.inverse }}>
-                Paylaş
-              </Text>
-            </Pressable>
-            {d.isOwner ? (
-              <Pressable accessibilityRole="button" disabled={busy} onPress={regenerate} style={[styles.codeBtn, { borderWidth: 1, borderColor: colors.onInverseSecondary }]}>
-                {busy ? <ActivityIndicator color={colors.onInverse} /> : <IconRefresh size={16} color={colors.onInverse} />}
-                <Text variant="label" style={{ color: colors.onInverse }}>
-                  Kodu yenile
+          <Card style={{ gap: spacing.md, backgroundColor: colors.inverse, borderColor: colors.inverse }}>
+            <Text variant="overline" style={{ color: colors.onInverseSecondary }}>
+              DAVET KODU
+            </Text>
+            <Text selectable accessibilityLabel={`Davet kodu ${d.inviteCode.split('').join(' ')}`} style={[styles.code, { color: colors.onInverse }]}>
+              {d.inviteCode}
+            </Text>
+            <View style={styles.codeActions}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => Share.share({ message: `DersAI'de "${d.name}" grubuna katıl! Davet kodu: ${d.inviteCode}` })}
+                style={[styles.codeBtn, { backgroundColor: colors.onInverse }]}
+              >
+                <IconShare size={16} color={colors.inverse} />
+                <Text variant="label" style={{ color: colors.inverse }}>
+                  Paylaş
                 </Text>
               </Pressable>
-            ) : null}
-          </View>
-        </Card>
+              {d.isOwner ? (
+                <Pressable accessibilityRole="button" disabled={busy} onPress={regenerate} style={[styles.codeBtn, { borderWidth: 1, borderColor: colors.onInverseSecondary }]}>
+                  {busy ? <ActivityIndicator color={colors.onInverse} /> : <IconRefresh size={16} color={colors.onInverse} />}
+                  <Text variant="label" style={{ color: colors.onInverse }}>
+                    Kodu yenile
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+          </Card>
 
-        <View style={{ gap: spacing.sm }}>
-          <Text variant="overline" tone="secondary">
-            ÜYELER
-          </Text>
-          <View style={styles.members} accessibilityLabel={`${d.members.length} üye: ${d.members.map((m) => m.fullName).join(', ')}`}>
-            {d.members.slice(0, SHOWN).map((m, i) => (
-              <View key={m.userId} style={{ marginLeft: i ? -10 : 0 }}>
-                <Avatar name={m.fullName} size={46} ring />
+          <View style={{ gap: spacing.sm }}>
+            <Text variant="overline" tone="secondary">
+              ÜYELER
+            </Text>
+            {d.members.slice(0, SHOWN).map((m) => (
+              <View key={m.userId} style={styles.member}>
+                <Avatar name={m.fullName} size={40} />
+                <Text variant="label" style={{ flex: 1 }} numberOfLines={1}>
+                  {m.fullName}
+                </Text>
+                {m.role === 1 ? (
+                  <Text variant="caption" tone="accent">
+                    Grup sahibi
+                  </Text>
+                ) : null}
               </View>
             ))}
             {rest > 0 ? (
-              <View style={[styles.more, { backgroundColor: colors.border, borderColor: colors.background }]}>
-                <Text variant="label">+{rest}</Text>
-              </View>
+              <Text variant="caption" tone="secondary">
+                ve {rest} üye daha
+              </Text>
             ) : null}
           </View>
-        </View>
 
-        <View style={{ gap: spacing.sm }}>
-          <Text variant="overline" tone="secondary">
-            GRUP PAYLAŞIMLARI
-          </Text>
-          {d.shares?.length ? null : (
-            <Text variant="caption" tone="secondary">
-              Henüz paylaşım yok. Bir deste, test ya da özet paylaşırken "Grup"u seç.
-            </Text>
-          )}
-          {d.shares?.map((s) => {
-            const Icon = s.contentType === 1 ? IconFileText : s.contentType === 2 ? IconStack2 : IconTarget;
-            return (
-              <Card key={s.shareId} style={styles.share}>
-                <IconBox size={44}>
-                  <Icon size={20} strokeWidth={1.75} color={colors.text} />
-                </IconBox>
-                <View style={{ flex: 1 }}>
-                  <Text variant="label" numberOfLines={1}>
-                    {s.title}
-                  </Text>
-                  <Text variant="caption" tone="secondary">
-                    {s.contentType === 1 ? 'Özet' : s.contentType === 2 ? 'Deste' : 'Test'} · {s.owner} · {timeAgo(s.createdAt, true).toLocaleLowerCase('tr-TR')}
-                  </Text>
-                </View>
-              </Card>
-            );
-          })}
-        </View>
-
-        {d.isOwner ? <Button title="Grubu sil" variant="ghost" onPress={remove} /> : <Button title="Gruptan ayrıl" variant="ghost" onPress={leave} />}
-      </ScrollView>
+          {d.isOwner ? <Button title="Grubu sil" variant="ghost" onPress={remove} /> : <Button title="Gruptan ayrıl" variant="ghost" onPress={leave} />}
+        </ScrollView>
+      ) : null}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  header: { paddingHorizontal: spacing.xl, paddingVertical: spacing.sm },
-  body: { paddingHorizontal: spacing.xl, paddingBottom: spacing.xxl + spacing.md, gap: spacing.xl },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.xl, paddingVertical: spacing.sm },
+  tabs: { paddingHorizontal: spacing.xl, paddingBottom: spacing.sm },
+  body: { paddingHorizontal: spacing.xl, paddingTop: spacing.md, paddingBottom: spacing.xxl + spacing.md, gap: spacing.xl },
+  member: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48 },
   code: { fontFamily: fonts.serif, fontSize: 34, lineHeight: 40, letterSpacing: 4 },
   codeActions: { flexDirection: 'row', gap: spacing.sm },
   codeBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: spacing.lg, borderRadius: radius.chip },
-  members: { flexDirection: 'row', alignItems: 'center' },
-  more: { width: 46, height: 46, borderRadius: 23, borderWidth: 2, marginLeft: -10, alignItems: 'center', justifyContent: 'center' },
-  share: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
 });

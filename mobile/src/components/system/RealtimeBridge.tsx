@@ -5,7 +5,7 @@ import { AppState } from 'react-native';
 
 import { refreshSession } from '@/api/client';
 import { apiConfig } from '@/api/config';
-import type { NotificationDto } from '@/api/social';
+import { addGroupMessage, groupMessagesKey, removeGroupMessage, type GroupMessageDto, type GroupMessagesData, type NotificationDto } from '@/api/social';
 import { tokenStorage } from '@/api/tokenStorage';
 import { registerDevice, setupNotifications } from '@/lib/notifications';
 import { useAuthStore } from '@/store/auth';
@@ -13,7 +13,7 @@ import { useAuthStore } from '@/store/auth';
 /**
  * Anlık bildirimler (SignalR · /hubs/notifications, olay adı "notification").
  * Oturum açıkken ve uygulama ön plandayken bağlı kalır; gelen bildirim listeye hemen eklenir,
- * ilgili ekranlar (arkadaşlar, testler, gruplar) yenilenir. Bağlantı yokken GET /notifications zaten çalışır.
+ * ilgili ekranlar (arkadaşlar, testler, gruplar) yenilenir. Grup sohbeti mesajları "groupMessage" olayıyla gelir. Bağlantı yokken GET /notifications zaten çalışır.
  */
 export function RealtimeBridge() {
   const qc = useQueryClient();
@@ -49,6 +49,14 @@ export function RealtimeBridge() {
       if (m.includes('arkadaş')) qc.invalidateQueries({ queryKey: ['friends'] });
       if (m.includes('test')) qc.invalidateQueries({ queryKey: ['quizzes'] });
       if (m.includes('grup') || m.includes('paylaş')) qc.invalidateQueries({ queryKey: ['feed'] });
+    });
+
+    // Grup sohbeti: yeni mesaj açık sohbete anında eklenir; grup paylaşımları da yenilenir.
+    conn.on('groupMessage', (msg: GroupMessageDto) => {
+      qc.setQueryData<GroupMessagesData>(groupMessagesKey(msg.groupId), (old) => addGroupMessage(old, msg));
+    });
+    conn.on('groupMessageDeleted', (e: { groupId: string; messageId: string }) => {
+      qc.setQueryData<GroupMessagesData>(groupMessagesKey(e.groupId), (old) => removeGroupMessage(old, e.messageId));
     });
 
     const start = async () => {

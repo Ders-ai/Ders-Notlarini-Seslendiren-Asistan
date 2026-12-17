@@ -12,6 +12,12 @@ public class NotificationHub : Hub
     /// <summary>İstemcinin dinlemesi gereken olay adı: connection.on("notification", ...).</summary>
     public const string NotificationEvent = "notification";
 
+    /// <summary>Grup sohbetine yeni mesaj: connection.on("groupMessage", ...). Gövde: GroupMessageDto.</summary>
+    public const string GroupMessageEvent = "groupMessage";
+
+    /// <summary>Grup sohbetinden mesaj silindi: connection.on("groupMessageDeleted", ...). Gövde: { groupId, messageId }.</summary>
+    public const string GroupMessageDeletedEvent = "groupMessageDeleted";
+
     /// <summary>Kullanıcıya özel SignalR grubu (aynı kullanıcının tüm cihazları).</summary>
     public static string UserGroup(Guid userId) => $"user_{userId}";
 

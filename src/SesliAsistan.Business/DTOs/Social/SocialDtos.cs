@@ -50,6 +50,19 @@ public record StudyGroupListItemDto(
     GroupRole MyRole);
 
 // ---- FG-7: İçerik Paylaşımı ve Akış ----
+/// <summary>Grup sohbetindeki mesaj. İstemci gönderenin kendisi olup olmadığını Sender.Id ile anlar.</summary>
+public record GroupMessageDto(
+    Guid Id,
+    Guid GroupId,
+    UserSummaryDto Sender,
+    string Text,
+    DateTime CreatedAt);
+
+/// <summary>Sohbet sayfası: mesajlar eskiden yeniye sıralıdır; HasMore true ise daha eski mesaj vardır.</summary>
+public record GroupMessagePageDto(IReadOnlyList<GroupMessageDto> Items, bool HasMore);
+
+public record SendGroupMessageRequest(string Text);
+
 public record ShareContentRequest(
     SharedContentType ContentType,
     Guid ContentId,

@@ -26,6 +26,7 @@ public class AppDbContext : DbContext
     public DbSet<Friendship> Friendships => Set<Friendship>();
     public DbSet<StudyGroup> StudyGroups => Set<StudyGroup>();
     public DbSet<GroupMember> GroupMembers => Set<GroupMember>();
+    public DbSet<GroupMessage> GroupMessages => Set<GroupMessage>();
     public DbSet<SharedContent> SharedContents => Set<SharedContent>();
     public DbSet<ContentReport> ContentReports => Set<ContentReport>();
     public DbSet<Notification> Notifications => Set<Notification>();
