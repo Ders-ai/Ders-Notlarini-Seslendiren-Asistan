@@ -178,7 +178,11 @@ export default function SummaryScreen() {
             {section.data?.title ?? ''}
           </Text>
         </View>
-        <IconButton label="Paylaş" onPress={() => setShare({ type: 1, id: sectionId, title: section.data?.title ?? 'Sesli özet', meta: `Sesli özet · ${LENGTH_LABEL[length].toLocaleLowerCase('tr-TR')}` })}>
+        <IconButton
+          label="Paylaş"
+          // Paylaşılan içerik özetin kendisidir (bölüm değil); özet yüklenmeden paylaşılamaz.
+          onPress={() => summary.data && setShare({ type: 1, id: summary.data.id, title: section.data?.title ?? 'Sesli özet', meta: `Sesli özet · ${LENGTH_LABEL[length].toLocaleLowerCase('tr-TR')}` })}
+        >
           <IconShare size={20} strokeWidth={1.75} color={colors.text} />
         </IconButton>
       </View>
