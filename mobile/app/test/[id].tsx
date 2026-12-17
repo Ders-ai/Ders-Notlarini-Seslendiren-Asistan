@@ -12,6 +12,7 @@ import { VoiceCloud } from '@/components/brand/VoiceCloud';
 import { Button, Card, IconButton, Text } from '@/components/ui';
 import { ShareSheet, type ShareTarget } from '@/features/social/ShareSheet';
 import { recordActivity } from '@/lib/streak';
+import { speakText } from '@/lib/speak';
 import { usePlayerStore } from '@/store/player';
 import { fonts, palette, radius, spacing, useTheme } from '@/theme';
 
@@ -160,7 +161,7 @@ function Questions({ quiz, onDone }: { quiz: QuizDetailDto; onDone: (r: QuizAtte
           <Text variant="overline" tone="secondary">
             SORU {i + 1}
           </Text>
-          <Pressable accessibilityRole="button" onPress={() => Speech.speak(`${q.questionText} ${q.options.map((o, k) => `${'ABCD'[k]}, ${o}`).join('. ')}`, { language: 'tr-TR', rate })} style={styles.listen}>
+          <Pressable accessibilityRole="button" onPress={() => speakText(`${q.questionText} ${q.options.map((o, k) => `${'ABCD'[k]}, ${o}`).join('. ')}`, { language: 'tr-TR', rate })} style={styles.listen}>
             <IconVolume size={16} color={palette.nar} />
             <Text variant="caption" tone="accent">
               Soruyu dinle

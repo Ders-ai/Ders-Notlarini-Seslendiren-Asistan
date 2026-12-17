@@ -12,6 +12,7 @@ import { Button, IconButton, ProgressBar, Text } from '@/components/ui';
 import { dueLabel } from '@/features/study/DecksTab';
 import { recordActivity } from '@/lib/streak';
 import { ShareSheet, type ShareTarget } from '@/features/social/ShareSheet';
+import { speakText } from '@/lib/speak';
 import { usePlayerStore } from '@/store/player';
 import { fonts, palette, radius, spacing, useTheme } from '@/theme';
 
@@ -130,7 +131,7 @@ export default function DeckScreen() {
 
   const speak = (t: string) => {
     Speech.stop();
-    if (t) Speech.speak(t, { language: 'tr-TR', rate });
+    if (t) speakText(t, { language: 'tr-TR', rate });
   };
 
   if (!queue) {
@@ -198,7 +199,7 @@ export default function DeckScreen() {
           </Text>
         ) : (
           <>
-            <Text variant="body" style={{ fontSize: 19, lineHeight: 28 }}>
+            <Text variant="body" style={card.back.length > 280 ? { fontSize: 16, lineHeight: 23 } : { fontSize: 19, lineHeight: 28 }}>
               {card.back || 'Bu kartın tanımı metinden bulunamadı.'}
             </Text>
             <Text variant="caption" tone="secondary">

@@ -54,6 +54,40 @@ public class KartGuveniTests
         kartlar.Where(k => k.Kaynak == TanimKaynagi.Kalip).Should().OnlyContain(k => !k.NeedsReview);
     }
 
+    [Theory]
+    [InlineData("dijitalleşmenin", "Dijitalleşme")]
+    [InlineData("dijitalleşmesinin", "Dijitalleşme")]
+    [InlineData("verilerini", "Veriler")]
+    [InlineData("müşterilerin", "Müşteriler")]
+    [InlineData("üretim araçlarının", "Üretim araçları")]
+    [InlineData("performansını", "Performansı")]
+    [InlineData("iiot", "IIoT")]
+    [InlineData("algoritma", "Algoritma")]
+    [InlineData("metin", "Metin")]
+    [InlineData("veri yapıları", "Veri yapıları")]
+    public void OnYuz_YalinHaldeVeOzgunYazimlaYazilir(string terim, string beklenen) =>
+        KartOnYuzu.Duzelt(terim, "Sensörler IIoT ile bağlanır.").Should().Be(beklenen);
+
+    [Fact]
+    public void GuvenliKartUretici_NoktasizSlaytta_KartlarinArkasiFarkliVeKisadir()
+    {
+        var satirlar = new[]
+        {
+            "Üretim Araçlarının Verilerini Kaydetmek ve IIoT Destekli Öngörü Analitiği ile İzlemek",
+            "Dijitalleşmenin Kurumsal Amacı Birim Satış Fiyatı ve Satılan Miktar ile Değişebilir",
+            "Akıllı Robotlar ve Otonom Araçlar ile Tamamlanmış Ürünleri Elleçlemek ve Taşımak",
+            "Müşterilerin Öngörülen Ödeme Performansı ile Acil Teslimat İhtiyacını Belirlemek",
+            "Sensör Maliyeti ve Robot Maliyeti Son Yıllarda Hızla Azaldı ve Dönüşümü Hızlandırdı",
+            "Dijital İkiz ile Sahada Çalışan Ürünlerin Ölçülen Performansını Karşılaştırmak"
+        };
+        var kartlar = new GuvenliKartUretici(new KeyTermExtractor(), new DefinitionMatcher(), _d).Uret("20 yy. Başları", string.Join("\n", satirlar));
+
+        kartlar.Count.Should().BeGreaterThan(3);
+        kartlar.Select(k => k.Back).Should().OnlyHaveUniqueItems();
+        kartlar.Select(k => k.Front).Should().OnlyHaveUniqueItems().And.NotContain(f => f.EndsWith("menin"));
+        kartlar.Should().OnlyContain(k => k.Back.Length <= 301 && !k.Back.Contains('\n'));
+    }
+
     [Fact]
     public void GuvenliKartUretici_TerimYoksaBaslikKartiUretir()
     {

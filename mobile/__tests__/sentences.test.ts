@@ -1,4 +1,4 @@
-import { estimateSeconds, mmss, splitSentences } from '@/lib/sentences';
+import { estimateSeconds, MAX_SENTENCE, mmss, splitSentences } from '@/lib/sentences';
 
 describe('cümle bölme', () => {
   it('cümle sonlarından böler', () => {
@@ -14,6 +14,17 @@ describe('cümle bölme', () => {
   });
   it('fazla boşlukları temizler', () => {
     expect(splitSentences('  Bir.\n\n  İki.  ')).toEqual(['Bir.', 'İki.']);
+  });
+  it('noktasız slayt metnini okunabilir parçalara böler, kelime kaybetmez', () => {
+    const slayt = Array.from({ length: 120 }, (_, i) => `Üretim Araçlarının Verilerini ${i} Kaydetmek IIoT Destekli\nÖngörü Analitiği ve Bakım`).join('\n');
+    for (const metin of [slayt, slayt.replace(/\n/g, ' '), 'a'.repeat(5000)]) {
+      const s = splitSentences(metin);
+      expect(Math.max(...s.map((x) => x.length))).toBeLessThanOrEqual(MAX_SENTENCE);
+      expect(s.join('').replace(/\s/g, '')).toBe(metin.replace(/\s/g, ''));
+    }
+  });
+  it('sayfa sonunda kırılan normal cümleyi bölmez', () => {
+    expect(splitSentences('Veri yapıları Ankara\nÜniversitesi notlarında\nanlatılır. Sonraki cümle.')).toEqual(['Veri yapıları Ankara Üniversitesi notlarında anlatılır.', 'Sonraki cümle.']);
   });
 });
 

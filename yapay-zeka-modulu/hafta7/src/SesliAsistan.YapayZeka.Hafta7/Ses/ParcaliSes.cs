@@ -113,7 +113,7 @@ public class ParcaliSesServisi : IParcaliSesServisi
         int i = 0;
         while (i < cumleler.Count && (ilk.Length == 0 || ilk.Length + 1 + cumleler[i].Length <= ilkUzunluk))
         {
-            if (ilk.Length > 0) ilk.Append(' ');
+            if (ilk.Length > 0) ilk.Append(TextChunker.SeparatorAfter(ilk[^1]));
             ilk.Append(cumleler[i++]);
         }
 
@@ -123,8 +123,19 @@ public class ParcaliSesServisi : IParcaliSesServisi
         else parcalar.Add(ilk.ToString());
 
         if (i < cumleler.Count)
-            parcalar.AddRange(TextChunker.SplitIntoChunks(string.Join(' ', cumleler.Skip(i)), parcaUzunlugu));
+            parcalar.AddRange(TextChunker.SplitIntoChunks(Birlestir(cumleler.Skip(i)), parcaUzunlugu));
         return parcalar.Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
+    }
+
+    private static string Birlestir(IEnumerable<string> cumleler)
+    {
+        var sb = new StringBuilder();
+        foreach (var c in cumleler)
+        {
+            if (sb.Length > 0) sb.Append(TextChunker.SeparatorAfter(sb[^1]));
+            sb.Append(c);
+        }
+        return sb.ToString();
     }
 
     public async Task<ParcaliSesDurumu> BaslatAsync(string metin, string ses, decimal hiz, CancellationToken ct = default)

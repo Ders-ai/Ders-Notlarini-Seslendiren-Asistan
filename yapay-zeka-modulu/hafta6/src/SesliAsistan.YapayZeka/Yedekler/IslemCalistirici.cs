@@ -46,6 +46,8 @@ public class IslemCalistirici : IIslemCalistirici
         catch (OperationCanceledException)
         {
             try { p.Kill(entireProcessTree: true); } catch { /* zaten kapanmış olabilir */ }
+            // İstek iptal edildiyse bu bir Piper arızası değildir; yedek (sahte) sese düşülmemeli
+            ct.ThrowIfCancellationRequested();
             throw new TimeoutException($"{program} {zamanAsimi.TotalSeconds:0} saniyede bitmedi.");
         }
 

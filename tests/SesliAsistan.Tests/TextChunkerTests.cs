@@ -108,6 +108,17 @@ public class TextChunkerTests
     }
 
     [Fact]
+    public void SplitIntoSentences_NoktasizSlayt_SatirlardanBolunurMetinKaybolmaz()
+    {
+        var slayt = string.Join("\n", Enumerable.Range(1, 60).Select(i => $"Üretim Verilerini {i} Kaydetmek\nÖngörü Analitiği ile İzlemek"));
+        var sentences = TextChunker.SplitIntoSentences(slayt);
+
+        sentences.Count.Should().BeGreaterThan(20);
+        sentences.Should().OnlyContain(s => s.Length < 200);
+        string.Concat(sentences).Replace("\n", "").Replace(" ", "").Should().Be(slayt.Replace("\n", "").Replace(" ", ""));
+    }
+
+    [Fact]
     public void SplitIntoChunks_MultipleParagraphs_PreservesSentenceFlow()
     {
         var text = "Paragraf bir burası.\n\nİkinci paragraf burasıdır.";

@@ -7,6 +7,15 @@ public static class TextChunker
 {
     public const int DefaultMaxChunkLength = 3000;
 
+    /// <summary>
+    /// Slayt ve tablo metinlerinde nokta olmaz; bütün bölüm tek "cümle" sayılıyordu (her kartın arkasında aynı metin,
+    /// duraksız okuma). Bu uzunluğu aşan cümle, yeni madde gibi başlayan satırlardan bölünür. Normal cümleler değişmez.
+    /// </summary>
+    private const int LongSentenceLength = 400;
+    /// <summary>Satırdan bölünen parça en az bu kadar uzun olur; tek kelimelik satırlar birleştirilir.</summary>
+    private const int MinLinePieceLength = 80;
+    private static readonly Regex NewItemLine = new(@"\r?\n\s*(?=[•\-–*]?\s*[A-ZÇĞİÖŞÜ0-9])", RegexOptions.Compiled);
+
     // Türkçe yaygın kısaltmalar (nokta ile biten ama cümle sonlandırmayan)
     private static readonly HashSet<string> TurkishAbbreviations = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -57,7 +66,7 @@ public static class TextChunker
             }
 
             if (currentChunk.Length > 0)
-                currentChunk.Append(' ');
+                currentChunk.Append(SeparatorAfter(currentChunk[^1]));
             currentChunk.Append(sentence);
         }
 
@@ -135,7 +144,31 @@ public static class TextChunker
         if (!string.IsNullOrEmpty(remaining))
             sentences.Add(remaining);
 
-        return sentences;
+        return sentences.SelectMany(SplitLongByLines).ToList();
+    }
+
+    /// <summary>Cümleleri birleştirirken kullanılacak ayraç: noktasız maddeden sonra satır sonu (seslendirme burada duraklar).</summary>
+    public static char SeparatorAfter(char last) => last is '.' or '!' or '?' or '…' ? ' ' : '\n';
+
+    private static IEnumerable<string> SplitLongByLines(string sentence)
+    {
+        if (sentence.Length <= LongSentenceLength) return [sentence];
+
+        var pieces = new List<string>();
+        var current = new StringBuilder();
+        foreach (var line in NewItemLine.Split(sentence))
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            if (current.Length > 0) current.Append('\n');
+            current.Append(line.Trim());
+            if (current.Length >= MinLinePieceLength)
+            {
+                pieces.Add(current.ToString());
+                current.Clear();
+            }
+        }
+        if (current.Length > 0) pieces.Add(current.ToString());
+        return pieces;
     }
 
     private static string GetLastWord(string text, int dotIndex)

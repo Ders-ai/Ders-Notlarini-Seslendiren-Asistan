@@ -45,17 +45,9 @@ public class GroqKartModeli : IKartModeli
         if (_kota is not null && !_kota.YeterliMi(KotaSayaci.Groq, 1))
             throw new SaglayiciKullanilamazException(Ad, "Günlük istek kotası dolmak üzere.", kotaDoldu: true);
 
-        var govde = new
-        {
-            model = string.IsNullOrWhiteSpace(_options.Model) ? VarsayilanModel : _options.Model,
-            messages = new[]
-            {
-                new { role = "system", content = sistemIstemi },
-                new { role = "user", content = kullaniciIstemi }
-            },
-            response_format = new { type = "json_object" },
-            temperature = 0.2
-        };
+        var govde = GroqIstek.Govde(
+            string.IsNullOrWhiteSpace(_options.Model) ? VarsayilanModel : _options.Model,
+            sistemIstemi, kullaniciIstemi, 0.2);
 
         using var istek = new HttpRequestMessage(HttpMethod.Post, Adres) { Content = JsonContent.Create(govde) };
         istek.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _options.ApiKey);
