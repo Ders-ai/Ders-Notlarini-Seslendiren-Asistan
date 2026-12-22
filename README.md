@@ -3,7 +3,6 @@
 PDF ya da Word ders notunu yükle; DersAI başlıklara ayırsın, doğal Türkçe sesle okusun, özetini çıkarsın,
 bilgi kartı ve test hazırlasın. Hazırladığın içerikleri arkadaşlarınla ve çalışma gruplarınla paylaş.
 
-Fırat Üniversitesi · Bilgisayar Mühendisliği · Tasarım Projesi
 
 ## Ekranlar
 
